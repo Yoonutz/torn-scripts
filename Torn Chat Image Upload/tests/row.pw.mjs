@@ -165,6 +165,16 @@ test('noPanelUntilAsked', () =>
     assert.equal(await page.locator('#cimg-panel').count(), 0);
   }));
 
+test('headerLinesValid', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const { repo } = await import('./harness.mjs');
+  const src = readFileSync(resolve(repo, 'Torn Chat Image Upload/torn-chat-image-upload.user.js'), 'utf8');
+  const head = src.slice(0, src.indexOf('// ==/UserScript==')).split('\n').slice(1).filter(Boolean);
+  for (const line of head) assert.match(line, /^\/\/ @[\w:-]+\s+\S/, line);
+  assert.match(src, /^\/\/ @connect\s+catbox\.moe$/m);
+});
+
 test('scriptHasNoCommentsOrKitCode', async () => {
   const { readFileSync } = await import('node:fs');
   const { resolve } = await import('node:path');
