@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Chat Image Upload
 // @namespace    kamiren.torn-chat-image-upload
-// @version      1.0.5
+// @version      1.0.6
 // @description  Image button next to Send in Torn chat: uploads your picture to Catbox and puts the link in the chat box. You click Send.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -9,7 +9,7 @@
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
-// // @connect      catbox.moe
+// @connect      catbox.moe
 // ==/UserScript==
 
 (function () {
