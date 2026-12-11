@@ -2601,8 +2601,8 @@ const PLUGIN_4 = (function () {
 // Event Reminder (the Greasy Fork script "Torn Event reminder", 602082, moved into OCC):
 // colors Torn's header clock red, orange and green as calendar events and your faction's ranked war
 // come close and go live, and adds a list of events to the clock dropdown.
-// Data: GET torn/calendar + user/calendar (6 h), user/faction + faction/wars (30 min), and the
-// calendar page when you open it. Nothing on a hidden tab. Torn key: the one in OCC Setup.
+// Data: GET torn/calendar + user/calendar (6 h), faction/basic + faction/wars (30 min), faction/news
+// once per enlist (when the faction enlisted), and the calendar page when you open it. Nothing on a hidden tab. Torn key: the one in OCC Setup.
 // Events and settings stay in the same ter.* localStorage as the standalone, so nothing is lost.
 // Class prefix occ-er (the standalone uses ter-), so a co-installed old copy never touches this one.
 
@@ -2684,6 +2684,8 @@ function apiTimes(ev) {
 // What the calendar page showed wins over the API estimate.
 function times(ev) {
   if (ev.kind === 'war') {
+    // Enlisted, no match yet: from the enlist time, open end.
+    if (ev.phase === 'enlisted') return { start: ev.enlistedAt || now(), end: now() + HOUR };
     // A ranked war has no fixed end: it stays live until the API gives one.
     const end = ev.warEnd || Math.max(now() + HOUR, ev.warStart + HOUR);
     return { start: ev.warStart || 0, end };
@@ -2703,15 +2705,20 @@ const COLOR = {
 };
 
 function stateOf(ev, t) {
+  // Ranked war: red for the whole time from the enlist until the normal windows take over.
+  if (ev.kind === 'war' && ev.phase === 'enlisted') return 'red';
   const { start, end } = times(ev);
   if (!start) return null;
   if (t >= start && t < end) return 'green';
-  if (t < start) {
-    const left = start - t;
-    if (left <= S.greenHours * HOUR) return 'green';
-    if (left <= S.orangeHours * HOUR) return 'orange';
-    if (left <= S.redHours * HOUR) return 'red';
-  }
+  if (ev.kind === 'war' && t < start) return baseState(start - t) || 'red';
+  return baseState(start - t);
+}
+
+function baseState(left) {
+  if (left < 0) return null;
+  if (left <= S.greenHours * HOUR) return 'green';
+  if (left <= S.orangeHours * HOUR) return 'orange';
+  if (left <= S.redHours * HOUR) return 'red';
   return null;
 }
 
@@ -2779,20 +2786,33 @@ function refreshFromApi(force) {
 }
 
 // ------------------------------------------------------------- ranked war
+// faction/basic gives is_enlisted (true while enlisted and not matched yet).
 // faction/wars gives the next or current ranked war as
 // { war_id, start, end, target, winner, factions: [{ id, name, score }] }.
+// faction/news?cat=rankedWar has "<name> enlisted the faction" with the time:
+// read once per enlist, so the row starts at the enlist.
 let warFetching = null;
 function refreshWar(force) {
   if (warFetching || !apiKey() || keyBad() || document.hidden) return warFetching;
   if (!force && now() - S.lastWar < WAR_REFRESH_S) return null;
   warFetching = (async () => {
     try {
-      // Our own faction id, to name the other side. Optional: without it both names show.
-      if (!S.factionId) {
-        try { const f = await tornApi('user/faction'); S.factionId = f?.faction?.id || 0; } catch (e) { /* not needed */ }
-      }
+      const basic = await tornApi('faction/basic');
+      if (basic?.basic?.id) S.factionId = basic.basic.id;
+      const enlisted = !!basic?.basic?.is_enlisted;
       const data = await tornApi('faction/wars');
-      mergeWar(data?.wars?.ranked);
+      const rw = data?.wars?.ranked;
+      let war = Array.isArray(rw) ? rw[0] : rw;
+      if (!war || !war.start || (war.end && war.end < now())) war = null;
+      const old = EV[WAR_ID];
+      const cycle = war ? war.war_id : 'enlisted';
+      const known = !!old && old.enlistCycle === cycle;
+      let enlistedAt = known ? old.enlistedAt : 0;
+      // A match keeps the enlist time seen while waiting.
+      if (!enlistedAt && war && old && old.phase === 'enlisted') enlistedAt = old.enlistedAt;
+      if (!known && !enlistedAt && (war || enlisted)) enlistedAt = await lastEnlist(war ? war.start : now());
+      if (!enlistedAt && enlisted) enlistedAt = now();
+      mergeWar(war, enlisted, enlistedAt, cycle);
       S.warError = '';
     } catch (err) {
       S.warError = err.code === 16 ? 'The OCC key cannot read faction wars.' : String(err.message || err);
@@ -2808,17 +2828,38 @@ function refreshWar(force) {
   return warFetching;
 }
 
-function mergeWar(rw) {
-  const war = Array.isArray(rw) ? rw[0] : rw;
-  if (!war || !war.start || (war.end && war.end < now())) { delete EV[WAR_ID]; return; }
+// Time of the last "enlisted the faction" before `before`, 0 when unknown.
+async function lastEnlist(before) {
+  try {
+    const n = await tornApi('faction/news?cat=rankedWar&sort=DESC&limit=20&striptags=true');
+    const hit = (n?.news || [])
+      .filter((x) => x.timestamp <= before && /(^|\s)enlisted the faction/i.test(x.text || '') && !/unenlisted/i.test(x.text || ''))
+      .sort((p, q) => q.timestamp - p.timestamp)[0];
+    return hit ? hit.timestamp : 0;
+  } catch (e) {
+    return 0; // no news access: the row starts when the script first sees the enlist
+  }
+}
+
+function mergeWar(war, enlisted, enlistedAt, cycle) {
+  const old = EV[WAR_ID];
+  if (!war && !enlisted) { delete EV[WAR_ID]; return; }
+  // Same enlist (or its match) keeps the row and its checkbox; a new enlist starts a new row.
+  const same = old && (old.enlistCycle === cycle || (war && old.phase === 'enlisted') || (old.warId && old.warId === cycle));
+  const ev = same ? old : { id: WAR_ID, kind: 'war', enabled: true };
+  if (!war) {
+    Object.assign(ev, { phase: 'enlisted', title: 'Ranked war: enlisted', warId: 0, warStart: 0, warEnd: 0,
+      enlistedAt, enlistCycle: cycle, desc: enlistedAt ? `Enlisted ${fmtTct(enlistedAt)} TCT` : 'Enlisted' });
+    EV[WAR_ID] = ev;
+    return;
+  }
   const facs = Array.isArray(war.factions) ? war.factions : Object.values(war.factions || {});
   // Our faction is the one the user's own faction id matches; without it, name both.
   const mine = S.factionId && facs.find((f) => +f.id === +S.factionId);
   const other = mine ? facs.find((f) => f !== mine) : null;
   const title = other ? `Ranked war vs ${other.name}` : `Ranked war: ${facs.map((f) => f.name).join(' vs ')}`;
-  const old = EV[WAR_ID];
-  const ev = old && old.warId === war.war_id ? old : { id: WAR_ID, kind: 'war', enabled: true };
-  Object.assign(ev, { title, warId: war.war_id, warStart: war.start, warEnd: war.end || 0, desc: `Target ${war.target || '?'}` });
+  const desc = `${enlistedAt ? `Enlisted ${fmtTct(enlistedAt)} TCT\n` : ''}Target ${war.target || '?'}`;
+  Object.assign(ev, { phase: 'matched', title, warId: war.war_id, warStart: war.start, warEnd: war.end || 0, enlistedAt, enlistCycle: cycle, desc });
   EV[WAR_ID] = ev;
 }
 
@@ -3011,7 +3052,7 @@ function update() {
     .forEach((x) => {
       if (!best || RANK[x.st] > RANK[best]) best = x.st;
       const text = t >= x.start
-        ? (x.ev.kind === 'war' && !x.ev.warEnd ? `${x.ev.title} live` : `${x.ev.title} live, ${fmtLeft(x.end - t)} left`)
+        ? (x.ev.phase === 'enlisted' ? `${x.ev.title}, waiting for a match` : x.ev.kind === 'war' && !x.ev.warEnd ? `${x.ev.title} live` : `${x.ev.title} live, ${fmtLeft(x.end - t)} left`)
         : `${x.ev.title} in ${fmtLeft(x.start - t)}`;
       lines.push(text);
       status.push({ st: x.st, text });
@@ -3045,19 +3086,20 @@ function listRows() {
   const d = new Date(t * 1000);
   const from = ui.tab === 'year' ? Date.UTC(d.getUTCFullYear(), 0, 1) / 1000 : Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 1000;
   const to = ui.tab === 'year' ? Date.UTC(d.getUTCFullYear() + 1, 0, 1) / 1000 : Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) / 1000;
+  // A ranked war row is listed from the enlist (shown), not only from the war start.
   const rows = Object.values(EV)
-    .map((ev) => ({ ev, ...times(ev) }))
+    .map((ev) => { const tm = times(ev); return { ev, ...tm, shown: ev.kind === 'war' && ev.enlistedAt ? Math.min(ev.enlistedAt, tm.start) : tm.start }; })
     .filter((x) => x.start)
-    .sort((a, b) => a.start - b.start);
+    .sort((a, b) => a.shown - b.shown);
   if (ui.tab === 'next') {
-    // Whatever is live now, plus the next event to start.
-    const live = rows.filter((x) => x.start <= t && x.end > t);
-    const next = rows.find((x) => x.start > t);
+    // Whatever is live (or enlisted) now, plus the next event to start.
+    const live = rows.filter((x) => x.shown <= t && x.end > t);
+    const next = rows.find((x) => x.shown > t);
     return live.concat(next ? [next] : []).map((x) => Object.assign(x, { carried: false }));
   }
   return rows
-    .map((x) => Object.assign(x, { carried: x.start < from && x.end > t }))
-    .filter((x) => (x.start >= from && x.start < to) || x.carried);
+    .map((x) => Object.assign(x, { carried: x.shown < from && x.end > t }))
+    .filter((x) => (x.shown >= from && x.shown < to) || x.carried);
 }
 
 function shortDate(sec) {
@@ -3065,15 +3107,19 @@ function shortDate(sec) {
   return `${d.getUTCDate()}/${d.getUTCMonth() + 1}`;
 }
 
-function rowHtml({ ev, start, end, carried }) {
+function rowHtml({ ev, start, end, shown, carried }) {
   const t = now();
   const st = ev.enabled ? stateOf(ev, t) : null;
   const past = end <= t;
-  const when = t >= start && t < end ? (ev.kind === 'war' && !ev.warEnd ? 'live' : `live, ${fmtLeft(end - t)} left`)
+  const when = ev.phase === 'enlisted' ? 'waiting for a match'
+    : t >= start && t < end ? (ev.kind === 'war' && !ev.warEnd ? 'live' : `live, ${fmtLeft(end - t)} left`)
     : t < start ? `starts in ${fmtLeft(start - t)}` : 'ended';
-  const from = carried ? `<span class="occ-er-tag">from ${MONTHS[new Date(start * 1000).getUTCMonth()]}</span>` : '';
-  const days = shortDate(start) === shortDate(end - 1) ? shortDate(start) : `${shortDate(start)}-${shortDate(end)}`;
-  const tip = `${ev.desc ? ev.desc + '\n' : ''}${fmtTct(start)} until ${fmtTct(end)} TCT\n${when}`;
+  const from = carried ? `<span class="occ-er-tag">from ${MONTHS[new Date((shown || start) * 1000).getUTCMonth()]}</span>` : '';
+  const days = ev.phase === 'enlisted' ? `since ${shortDate(start)}`
+    : shortDate(start) === shortDate(end - 1) ? shortDate(start) : `${shortDate(start)}-${shortDate(end)}`;
+  // A war with no end yet has only a start time.
+  const span = ev.phase === 'enlisted' ? '' : ev.kind === 'war' && !ev.warEnd ? `Starts ${fmtTct(start)} TCT\n` : `${fmtTct(start)} until ${fmtTct(end)} TCT\n`;
+  const tip = `${ev.desc ? ev.desc + '\n' : ''}${span}${when}`;
   return `
     <label class="occ-er-ev${ev.enabled && !past ? '' : ' occ-er-off'}${past ? ' occ-er-past' : ''}" data-id="${esc(ev.id)}" title="${esc(tip)}">
       <input type="checkbox" data-f="enabled" ${ev.enabled && !past ? 'checked' : ''}${past ? ' disabled' : ''}>
