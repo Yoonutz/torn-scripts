@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Event reminder
 // @namespace    kamiren.torn-event-reminder
-// @version      1.0.20
+// @version      1.0.21
 // @description  Colors Torn's header clock red, orange and green as calendar events and your faction's ranked war approach and go live
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -992,6 +992,8 @@
         position: absolute; top: -2px; right: -2px; width: 7px; height: 7px; border-radius: 50%;
         background: var(--ter); box-shadow: 0 0 0 1px rgba(0,0,0,.6); pointer-events: none; z-index: 5;
       }
+      /* No floating dot on pages without Torn's own layout (scheduled maintenance). */
+      html:not(:has(#mainContainer,#header-root,#sidebarroot,#chatRoot)) #ter-float { display: none !important; }
       #ter-float { position: fixed; right: 10px; bottom: 10px; z-index: 2147483646; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 6px; }
       #ter-float .ter-float-dot { width: 14px; height: 14px; border-radius: 50%; cursor: pointer; box-shadow: 0 0 6px rgba(0,0,0,.7); }
       #ter-float .ter-ui { background: var(--default-bg-panel-color, #333); border-radius: 6px; padding: 6px 8px; box-shadow: 0 2px 12px rgba(0,0,0,.6); }

@@ -1031,7 +1031,7 @@ function init() {
   }
   root = document.createElement('div');
   root.id = 'tmt';
-  root.className = 'tmt-ui';
+  root.className = 'tmt-ui ' + kit.pageOnly; // hidden on pages without Torn's layout (maintenance)
   root.addEventListener('click', onClick);
   document.body.appendChild(root);
   // Close the dropdown like Torn's own: click outside or Escape.
