@@ -11,6 +11,7 @@ import { frameCss, trapScroll } from '../core/frame.js';
 import { errCard, accordion, fillStats, keyField, button, panelField, applyHeight } from '../core/ui.js';
 import { mdToHtml, mdSections } from '../core/md.js';
 import { makeKit } from '../core/kit.js';
+import { pageGateCss } from '../core/page.js';
 
 const KEY_OPEN = 'occ.open';
 const KEY_TAB = 'occ.skill';
@@ -720,7 +721,7 @@ export function boot(plugins) {
     if (document.getElementById('occ-root')) return;
     const root = el('div');
     root.id = 'occ-root';
-    injectTheme(root, '#occ-root', frameCss('#occ-root') + OCC_CSS + plugins.map((p) => p.css || '').join('\n'));
+    injectTheme(root, '#occ-root', frameCss('#occ-root') + OCC_CSS + pageGateCss('#occ-root,.occ-dock,.occ-badges') + plugins.map((p) => p.css || '').join('\n'));
 
     launch = el('button', 'occ-launch', OCC_ICON.dash);
     launch.type = 'button';

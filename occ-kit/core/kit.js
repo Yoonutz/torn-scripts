@@ -7,6 +7,7 @@ import { torn, tornKey, TornApiError, TORN_ERRORS, KEY_TORN } from './torn.js';
 import { ai, aiDirect, KEY_OR } from './ai.js';
 import { card, errCard, button, accordion, keyField, tipper, toaster } from './ui.js';
 import { mdToHtml, mdSections } from './md.js';
+import { PAGE_ONLY } from './page.js';
 
 // host: 'occ' inside the Command Center, 'standalone' in a plug-in's own build.
 // root: () => the script's root element (tooltips and toasts are appended there).
@@ -21,6 +22,8 @@ export function makeKit(host, root) {
     keys,
     vault,
     isPda,
+    // Class for a plug-in's own fixed node outside the root: hidden on pages without Torn's layout.
+    pageOnly: PAGE_ONLY,
     http,
     parseJson,
     torn,

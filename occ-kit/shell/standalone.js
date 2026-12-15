@@ -11,6 +11,7 @@ import { injectTheme } from '../core/theme.js';
 import { frameCss, trapScroll } from '../core/frame.js';
 import { errCard, fillStats, keyField, button, panelField, applyHeight } from '../core/ui.js';
 import { makeKit } from '../core/kit.js';
+import { pageGateCss } from '../core/page.js';
 
 const SOLO_WAIT = 1500; // the Command Center runs at document-idle too: give it time to claim its plug-ins
 const SOLO_ICON = {
@@ -155,7 +156,7 @@ export function boot(plugins) {
     const root = el('div');
     root.id = rootId;
     const solo = typeof p.mount === 'function' && p.solo !== false;
-    injectTheme(root, '#' + rootId, (solo ? frameCss('#' + rootId) : '') + (p.css || ''));
+    injectTheme(root, '#' + rootId, (solo ? frameCss('#' + rootId) : '') + (p.css || '') + pageGateCss('#' + rootId));
     document.body.appendChild(root);
     if (typeof p.start === 'function') p.start(kit);
     if (solo) buildWindow(root);

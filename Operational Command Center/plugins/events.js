@@ -404,6 +404,7 @@ function paint(color, tip) {
     if (!f) {
       f = document.createElement('div');
       f.id = 'occ-er-float';
+      f.className = kit.pageOnly; // hidden on pages without Torn's layout (maintenance)
       f.innerHTML = '<div class="occ-er-float-dot"></div>';
       f.querySelector('.occ-er-float-dot').addEventListener('click', () => {
         const box = f.querySelector('.occ-er-ui');

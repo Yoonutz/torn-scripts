@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn M'aol tracker
 // @namespace    kamiren.torn-maol-tracker
-// @version      1.0.34
+// @version      1.0.35
 // @description  Live M'aol and Praetorian status with flight times for your own travel perks and what to do next
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -17,7 +17,7 @@
 (function () {
   'use strict';
 
-const VERSION = '1.0.34';
+const VERSION = '1.0.35';
 
 // ---- occ-kit/core/storage.js
 // Browser storage for every kit script.
@@ -971,9 +971,22 @@ function mdSections(text) {
   return sections;
 }
 
+// ---- occ-kit/core/page.js
+// Torn's own game layout. Pages without it (scheduled maintenance, Cloudflare checks, errors) show
+// no script UI: the root and every node with PAGE_ONLY stay hidden there. Pure CSS, so it follows
+// the page without a timer. Seen in torn-html/: game pages have #mainContainer, #header-root,
+// #sidebarroot and #chatRoot; the maintenance page (2026-12-15) has none of them.
+const PAGE_ONLY = 'occ-page';
+const GAME_LAYOUT = '#mainContainer,#header-root,#sidebarroot,#chatRoot';
+
+function pageGateCss(rootSel) {
+  return 'html:not(:has(' + GAME_LAYOUT + ')) :is(' + rootSel + ',.' + PAGE_ONLY + '){display:none!important}';
+}
+
 // ---- occ-kit/core/kit.js
 // The one object every plug-in gets. Plug-ins use only this (or import core modules directly),
 // never their own copies of storage, HTTP or theme code.
+
 
 
 
@@ -994,6 +1007,8 @@ function makeKit(host, root) {
     keys,
     vault,
     isPda,
+    // Class for a plug-in's own fixed node outside the root: hidden on pages without Torn's layout.
+    pageOnly: PAGE_ONLY,
     http,
     parseJson,
     torn,
@@ -2043,7 +2058,7 @@ function init() {
   }
   root = document.createElement('div');
   root.id = 'tmt';
-  root.className = 'tmt-ui';
+  root.className = 'tmt-ui ' + kit.pageOnly; // hidden on pages without Torn's layout (maintenance)
   root.addEventListener('click', onClick);
   document.body.appendChild(root);
   // Close the dropdown like Torn's own: click outside or Escape.
@@ -2106,6 +2121,7 @@ return {
 // (same look as the Command Center, no tab bar) opened by a floating button, or by its own page
 // button when it defines launcher(kit, toggle). access: 'none' = no Torn key field in Setup. solo: false skips that window (the plug-in draws its own). When the Command Center on this page already
 // bundles the same plug-in, this copy steps aside so nothing runs or calls the API twice.
+
 
 
 
@@ -2257,7 +2273,7 @@ function boot(plugins) {
     const root = el('div');
     root.id = rootId;
     const solo = typeof p.mount === 'function' && p.solo !== false;
-    injectTheme(root, '#' + rootId, (solo ? frameCss('#' + rootId) : '') + (p.css || ''));
+    injectTheme(root, '#' + rootId, (solo ? frameCss('#' + rootId) : '') + (p.css || '') + pageGateCss('#' + rootId));
     document.body.appendChild(root);
     if (typeof p.start === 'function') p.start(kit);
     if (solo) buildWindow(root);

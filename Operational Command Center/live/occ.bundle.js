@@ -955,9 +955,22 @@ function mdSections(text) {
   return sections;
 }
 
+// ---- occ-kit/core/page.js
+// Torn's own game layout. Pages without it (scheduled maintenance, Cloudflare checks, errors) show
+// no script UI: the root and every node with PAGE_ONLY stay hidden there. Pure CSS, so it follows
+// the page without a timer. Seen in torn-html/: game pages have #mainContainer, #header-root,
+// #sidebarroot and #chatRoot; the maintenance page (2026-12-15) has none of them.
+const PAGE_ONLY = 'occ-page';
+const GAME_LAYOUT = '#mainContainer,#header-root,#sidebarroot,#chatRoot';
+
+function pageGateCss(rootSel) {
+  return 'html:not(:has(' + GAME_LAYOUT + ')) :is(' + rootSel + ',.' + PAGE_ONLY + '){display:none!important}';
+}
+
 // ---- occ-kit/core/kit.js
 // The one object every plug-in gets. Plug-ins use only this (or import core modules directly),
 // never their own copies of storage, HTTP or theme code.
+
 
 
 
@@ -978,6 +991,8 @@ function makeKit(host, root) {
     keys,
     vault,
     isPda,
+    // Class for a plug-in's own fixed node outside the root: hidden on pages without Torn's layout.
+    pageOnly: PAGE_ONLY,
     http,
     parseJson,
     torn,
@@ -3003,6 +3018,7 @@ function paint(color, tip) {
     if (!f) {
       f = document.createElement('div');
       f.id = 'occ-er-float';
+      f.className = kit.pageOnly; // hidden on pages without Torn's layout (maintenance)
       f.innerHTML = '<div class="occ-er-float-dot"></div>';
       f.querySelector('.occ-er-float-dot').addEventListener('click', () => {
         const box = f.querySelector('.occ-er-ui');
@@ -4669,7 +4685,7 @@ function init() {
   }
   root = document.createElement('div');
   root.id = 'tmt';
-  root.className = 'tmt-ui';
+  root.className = 'tmt-ui ' + kit.pageOnly; // hidden on pages without Torn's layout (maintenance)
   root.addEventListener('click', onClick);
   document.body.appendChild(root);
   // Close the dropdown like Torn's own: click outside or Escape.
@@ -4982,6 +4998,7 @@ return {
 // Operational Command Center shell: the icon next to the player's name, the floating window and its
 // tabs. Tabs come from two places: plug-ins bundled into this build (mount) and the runner's skill
 // list (an AI answer view). Badges (small pills like company trains) sit right of the icon.
+
 
 
 
@@ -5700,7 +5717,7 @@ function boot(plugins) {
     if (document.getElementById('occ-root')) return;
     const root = el('div');
     root.id = 'occ-root';
-    injectTheme(root, '#occ-root', frameCss('#occ-root') + OCC_CSS + plugins.map((p) => p.css || '').join('\n'));
+    injectTheme(root, '#occ-root', frameCss('#occ-root') + OCC_CSS + pageGateCss('#occ-root,.occ-dock,.occ-badges') + plugins.map((p) => p.css || '').join('\n'));
 
     launch = el('button', 'occ-launch', OCC_ICON.dash);
     launch.type = 'button';
