@@ -37,7 +37,7 @@ let errs = {};
 let busy = false;
 let tabView = null;
 let open = {}; // employee rows expanded in the tab
-let showIdle = false; // staff with no trains at all, folded into one line by default
+let sure = {}; // Reset buttons waiting for the second tap
 let allPays = {}; // employee rows showing every payment, not just the last 3
 let steps = {}; // trains picked for item payments in the inbox
 let pricing = false; // price editor open in the tab
@@ -126,6 +126,30 @@ export function balances(ledger, trainings, staff) {
     };
   });
   return out;
+}
+
+// Reset: the employee starts again from zero now (start = now, no carry), so trains and payments
+// before it no longer count. The numbers they had are kept in emp.resets for the history, with the
+// old start and carry so Undo can bring them back. The Free flag stays as it was.
+export function resetEmp(ledger, x, now) {
+  const e = (ledger.emp[x.id] = ledger.emp[x.id] || { carry: 0, start: x.start });
+  e.name = x.name;
+  e.resets = e.resets || [];
+  e.resets.push({ ts: now, start: x.start, carry: x.carry || 0, paid: (x.carry || 0) + x.paid, used: x.used, left: x.left });
+  e.start = now;
+  e.carry = 0;
+  return ledger;
+}
+
+export function undoReset(ledger, id, ts) {
+  const e = ledger.emp[id];
+  const i = e && e.resets ? e.resets.findIndex((r) => r.ts === ts) : -1;
+  if (i === -1) return ledger;
+  const r = e.resets[i];
+  e.start = r.start;
+  e.carry = r.carry;
+  e.resets.splice(i, 1);
+  return ledger;
 }
 
 // Payments from staff (or anyone in the ledger) since tracking began that are not decided yet.
@@ -646,11 +670,8 @@ function staffCard(b) {
   const list = Object.values(b)
     .filter((x) => x.staff || x.left || x.daily)
     .sort((a, z) => Number(z.staff) - Number(a.staff) || a.left - z.left || a.name.localeCompare(z.name));
-  // Staff with nothing paid, given or owed fold into one line, so the table stays short on phones.
-  const idle = (x) => x.staff && !x.daily && !x.paid && !x.carry && !x.used && !x.left && !x.last && !open[x.id];
-  const quiet = list.filter(idle);
+  // Every employee has a row, also the ones with no trains yet (all 0).
   list.forEach((x) => {
-    if (quiet.length > 1 && !showIdle && idle(x)) return;
     const tr = kit.el('tr', 'occ-pd-emp' + (x.staff ? '' : ' gone'));
     const num = '<span class="' + (x.left < 0 ? 'occ-pd-neg' : x.left > 0 ? 'occ-pd-pos' : '') + '">' + x.left + '</span>';
     const left = x.daily ? '<span class="occ-pd-d" title="Trained for free (pro bono)">Free</span>' : num;
@@ -662,18 +683,9 @@ function staffCard(b) {
     table.appendChild(tr);
     if (open[x.id]) table.appendChild(detail(x, 5));
   });
-  if (quiet.length > 1) {
-    const tr = kit.el('tr', 'occ-pd-emp occ-pd-idle');
-    tr.innerHTML = '<td colspan="5"><span class="occ-car">' + (showIdle ? '▼' : '▶') + '</span>' + (showIdle ? 'Hide the ' + quiet.length + ' with no trains' : quiet.length + ' more with no trains: ' + kit.esc(quiet.map((x) => x.name).join(', '))) + '</td>';
-    tr.addEventListener('click', () => {
-      showIdle = !showIdle;
-      paintAll();
-    });
-    table.appendChild(tr);
-  }
   t.appendChild(table);
   c.appendChild(t);
-  c.appendChild(kit.el('div', 'occ-muted', 'Left = Paid - Used. Tap a name for payments, Free or Undo.'));
+  c.appendChild(kit.el('div', 'occ-muted', 'Left = Paid - Used. Tap a name for payments, Free, Reset or history.'));
   return c;
 }
 
@@ -696,6 +708,21 @@ function detail(x, cols) {
     bar.appendChild(kit.el('span', 'occ-muted', 'Fix'));
     [-1, 1].forEach((d) => bar.appendChild(small((d > 0 ? '+' : '−') + '1', (btn) => bump(x.id, x.name, x.start, d, btn))));
   }
+  // Reset needs a second tap within 4 s, so one stray tap changes nothing.
+  const rs = small(sure[x.id] ? 'Sure? Reset' : 'Reset to 0', (btn) => {
+    if (!sure[x.id]) {
+      sure[x.id] = setTimeout(() => {
+        delete sure[x.id];
+        paintAll();
+      }, 4000);
+      return paintAll();
+    }
+    clearTimeout(sure[x.id]);
+    delete sure[x.id];
+    act(btn, (l) => resetEmp(l, x, nowSec()));
+  }, sure[x.id] ? 'warn' : '');
+  rs.title = 'Paid, Used and Left start again from 0 now. The old numbers go to History.';
+  bar.appendChild(rs);
   bar.appendChild(
     small('✕ Close', () => {
       open[x.id] = false;
@@ -728,8 +755,28 @@ function detail(x, cols) {
     r.appendChild(u);
     td.appendChild(r);
   });
+  td.appendChild(history(x));
   tr.appendChild(td);
   return tr;
+}
+
+// Resets of this employee, newest first: what Paid / Used / Left were before. Undo on the newest only,
+// so the start dates always step back in order.
+function history(x) {
+  const box = kit.el('div', 'occ-pd-hist');
+  const e = doc.value.emp[x.id];
+  const list = ((e && e.resets) || []).slice().reverse();
+  box.appendChild(kit.el('div', 'occ-muted', 'History' + (list.length ? '' : ': no resets yet')));
+  list.forEach((h, i) => {
+    const r = kit.el('div', 'occ-pd-row');
+    r.appendChild(kit.el('div', 'occ-pd-txt', day(h.ts) + ' reset · ' + day(h.start) + ' to ' + day(h.ts) + ': ' + (x.daily ? '' : h.paid + ' paid, ') + h.used + ' used' + (x.daily ? '' : ', ' + h.left + ' left')));
+    if (i === 0) {
+      const u = small('Undo', () => act(u, (l) => undoReset(l, x.id, h.ts)));
+      r.appendChild(u);
+    }
+    box.appendChild(r);
+  });
+  return box;
 }
 
 // Add payment: type what they paid ("60m") or the trains ("100t"). Saved as a payment dated now, so it
@@ -940,6 +987,8 @@ export default {
     #occ-root .occ-pd-b:active{background:var(--occ-btn-active-bg)}
     #occ-root .occ-pd-b:disabled{opacity:.5;cursor:default}
     #occ-root .occ-pd-b.go{color:var(--occ-good)}
+    #occ-root .occ-pd-b.warn{color:var(--occ-bad)}
+    #occ-root .occ-pd-hist{margin-top:6px}
     #occ-root .occ-pd-in{display:inline-block;width:110px;height:24px;margin:0}
     #occ-root .occ-pd-b.shut{margin-left:auto}
     #occ-root .occ-pd-price{color:var(--occ-accent);font:inherit;text-decoration:underline dotted}
@@ -947,7 +996,6 @@ export default {
     #occ-root .occ-pd-emp .occ-car{display:inline-block;width:12px;font-size:8px;color:var(--occ-muted)}
     #occ-root .occ-pd-n{min-width:22px;text-align:center;font:bold 12px/1 Arial,Helvetica,sans-serif;font-variant-numeric:tabular-nums;color:var(--occ-hi)}
     #occ-root .occ-pd-emp{cursor:pointer}
-    #occ-root .occ-pd-idle td{white-space:normal;color:var(--occ-muted)}
     @media (max-width:600px){#occ-root .occ-pd-emp td,#occ-root .occ-tbl th{padding:3px 5px}#occ-root .occ-stat{padding:4px 8px}}
     #occ-root .occ-pd-emp:hover td:first-child{text-decoration:underline}
     #occ-root .occ-pd-emp.gone td{opacity:.6}
