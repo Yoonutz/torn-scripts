@@ -24,7 +24,7 @@
 (function () {
   'use strict';
 
-const OCC_BAKED = '858935';
+const OCC_BAKED = '1956fc';
 const OCC_LIVE_URL = 'https://raw.githubusercontent.com/Yoonutz/torn-scripts/main/Operational%20Command%20Center/live/';
 
 function occBaked(GM_xmlhttpRequest, GM_getValue, GM_setValue, GM_deleteValue, OCC_BUILD) {
@@ -1441,6 +1441,7 @@ let busy = false;
 let tabView = null;
 let open = {}; // employee rows expanded in the tab
 let sure = {}; // Reset buttons waiting for the second tap
+let histOpen = {}; // employee cards with History unfolded (closed by default)
 let allPays = {}; // employee rows showing every payment, not just the last 3
 let steps = {}; // trains picked for item payments in the inbox
 let pricing = false; // price editor open in the tab
@@ -2135,7 +2136,24 @@ function detail(x, cols) {
   td.appendChild(bar);
   const days = perDay((news && news.list) || [], x.id, x.start, nowSec(), 7);
   if (days.length) td.appendChild(kit.el('div', 'occ-pd-days', '<span class="occ-muted">Trains a day</span> ' + days.map((d) => '<span title="' + day(d.d) + '"><i>' + WDAY[new Date(d.d * 1000).getUTCDay()] + '</i>' + d.n + '</span>').join('')));
+  // Payments and resets fold into one History line, closed by default, so the card stays short.
   const mine = doc.value.pays.filter((p) => p.emp === x.id);
+  const e0 = doc.value.emp[x.id];
+  const nRes = ((e0 && e0.resets) || []).length;
+  const parts = [];
+  if (mine.length) parts.push(mine.length + (mine.length === 1 ? ' payment' : ' payments'));
+  if (nRes) parts.push(nRes + (nRes === 1 ? ' reset' : ' resets'));
+  const hd = kit.el('div', 'occ-pd-hhd', '<span class="occ-car">' + (histOpen[x.id] ? '▼' : '▶') + '</span>History' + (parts.length ? ' <span class="occ-muted">· ' + parts.join(', ') + '</span>' : ' <span class="occ-muted">· empty</span>'));
+  hd.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    histOpen[x.id] = !histOpen[x.id];
+    paintAll();
+  });
+  td.appendChild(hd);
+  if (!histOpen[x.id]) {
+    tr.appendChild(td);
+    return tr;
+  }
   const pays = (allPays[x.id] ? mine : mine.slice(-3)).slice().reverse();
   if (mine.length > 3)
     td.appendChild(
@@ -2169,7 +2187,7 @@ function history(x) {
   const box = kit.el('div', 'occ-pd-hist');
   const e = doc.value.emp[x.id];
   const list = ((e && e.resets) || []).slice().reverse();
-  box.appendChild(kit.el('div', 'occ-muted', 'History' + (list.length ? '' : ': no resets yet')));
+  if (!list.length) box.appendChild(kit.el('div', 'occ-muted', 'No resets yet.'));
   list.forEach((h, i) => {
     const r = kit.el('div', 'occ-pd-row');
     r.appendChild(kit.el('div', 'occ-pd-txt', day(h.ts) + ' reset · ' + day(h.start) + ' to ' + day(h.ts) + ': ' + (x.daily ? '' : h.paid + ' paid, ') + h.used + ' used' + (x.daily ? '' : ', ' + h.left + ' left')));
@@ -2391,7 +2409,10 @@ return {
     #occ-root .occ-pd-b:disabled{opacity:.5;cursor:default}
     #occ-root .occ-pd-b.go{color:var(--occ-good)}
     #occ-root .occ-pd-b.warn{color:var(--occ-bad)}
-    #occ-root .occ-pd-hist{margin-top:6px}
+    #occ-root .occ-pd-hist{margin-top:2px}
+    #occ-root .occ-pd-hhd{margin-top:6px;padding:4px 0;border-top:1px solid var(--occ-div-dark);cursor:pointer;font-weight:bold}
+    #occ-root .occ-pd-hhd .occ-car{display:inline-block;width:12px;font-size:8px;color:var(--occ-muted)}
+    #occ-root .occ-pd-hhd:hover{text-decoration:underline}
     #occ-root .occ-pd-in{display:inline-block;width:110px;height:24px;margin:0}
     #occ-root .occ-pd-b.shut{margin-left:auto}
     #occ-root .occ-pd-price{color:var(--occ-accent);font:inherit;text-decoration:underline dotted}
