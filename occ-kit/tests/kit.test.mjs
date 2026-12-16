@@ -161,6 +161,35 @@ test("Trains tab: parses Torn news and events, counts paid trains left per emplo
   ]);
 });
 
+test("Trains tab: Reset puts an employee back to zero, keeps a history line and Undo brings the numbers back", async () => {
+  const P = await import("../../Operational Command Center/plugins/paid.js");
+  const staff = [{ id: "1", name: "Srgoro" }, { id: "2", name: "Cdubz" }];
+  const l = P.newLedger(100);
+  l.emp["1"] = { name: "Srgoro", carry: 5, start: 100 };
+  l.pays.push({ id: "p1", emp: "1", ts: 150, trains: 10 });
+  const news = [["n1", 200, "1", "Srgoro"], ["n2", 210, "1", "Srgoro"], ["n3", 220, "2", "Cdubz"]];
+  let b = P.balances(l, news, staff);
+  assert.deepEqual([b["1"].paid, b["1"].used, b["1"].left], [10, 2, 13]);
+  assert.deepEqual([b["2"].paid, b["2"].used, b["2"].left], [0, 1, -1]);
+
+  P.resetEmp(l, b["1"], 300);
+  b = P.balances(l, news.concat([["n4", 310, "1", "Srgoro"]]), staff);
+  assert.deepEqual([b["1"].carry, b["1"].paid, b["1"].used, b["1"].left], [0, 0, 1, -1]);
+  assert.equal(b["2"].used, 1, "others keep their numbers");
+  assert.deepEqual(l.emp["1"].resets, [{ ts: 300, start: 100, carry: 5, paid: 15, used: 2, left: 13 }]);
+
+  P.undoReset(l, "1", 300);
+  b = P.balances(l, news, staff);
+  assert.deepEqual([b["1"].paid, b["1"].used, b["1"].left], [10, 2, 13]);
+  assert.deepEqual(l.emp["1"].resets, []);
+
+  // A free (pro bono) employee keeps the Free flag after a reset.
+  l.emp["2"] = { name: "Cdubz", carry: 0, start: 100, daily: true };
+  P.resetEmp(l, P.balances(l, news, staff)["2"], 400);
+  assert.equal(l.emp["2"].daily, true);
+  assert.equal(P.balances(l, news, staff)["2"].used, 0);
+});
+
 test("Trains pill: a Train click and the confirm click after it both refresh the count", async () => {
   const T = await import("../../Operational Command Center/plugins/trains.js");
   const now = 1000000;
