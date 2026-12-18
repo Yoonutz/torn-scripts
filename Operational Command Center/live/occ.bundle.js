@@ -3421,7 +3421,28 @@ function mountUI() {
     if (row.innerHTML !== html) row.innerHTML = html;
     row.style.display = html ? '' : 'none';
     if (!tip.querySelector(':scope > .occ-er-ui')) tip.append(makeUI());
+    fitTip(tip);
+    requestAnimationFrame(() => fitTip(tip));
   });
+}
+
+// Torn places the clock dropdown for one short line. With the panel in it, it can run past the
+// right edge on a phone and make the page wider. Slide it back inside the screen.
+function fitTip(tip) {
+  const r = tip.getBoundingClientRect();
+  if (!r.width) return;
+  const vw = document.documentElement.clientWidth;
+  const pad = 4;
+  const cur = parseFloat(tip.dataset.occErDx) || 0;
+  const left = r.left - cur;
+  const right = r.right - cur;
+  let dx = 0;
+  if (right > vw - pad) dx = vw - pad - right;
+  if (left + dx < pad) dx = pad - left;
+  dx = Math.round(dx);
+  if (dx === cur) return;
+  tip.style.translate = dx ? `${dx}px 0` : '';
+  tip.dataset.occErDx = String(dx);
 }
 
 function renderUI() {
@@ -3554,7 +3575,7 @@ const CSS = `
     .occ-er-ui {
       margin-top: 6px; padding-top: 6px;
       border-top: 1px solid var(--divider-dark-color, #222); box-shadow: inset 0 1px 0 var(--divider-light-color, #474747);
-      width: 250px; max-width: 80vw; text-align: left; color: var(--default-color, #ddd); cursor: default;
+      width: 250px; max-width: calc(100vw - 32px); text-align: left; color: var(--default-color, #ddd); cursor: default;
       font-size: 11px; line-height: 1.4; white-space: normal; filter: none !important;
     }
     .occ-er-ui a { color: var(--default-blue-color, #74c0fc); text-decoration: none; cursor: pointer; }
@@ -3693,6 +3714,7 @@ function start(k) {
     queued = true;
     requestAnimationFrame(() => { queued = false; mountUI(); });
   }).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('resize', () => document.querySelectorAll(TOOLTIP).forEach((t) => t.querySelector(':scope > .occ-er-ui') && fitTip(t)));
   watchCalendar();
   update();
   setInterval(update, TICK_MS);
