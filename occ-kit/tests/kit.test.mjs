@@ -227,6 +227,20 @@ test("Trains pill: Torn's own Trains count on the company page wins over a stale
   assert.equal(T.pickCount(null, 5, 5000), 5);
 });
 
+test("Trains pill: reads again after the Oil Rig daily report (18:09 TCT), not only at 18:07", async () => {
+  const T = await import("../../Operational Command Center/plugins/trains.js");
+  const day = Date.UTC(2026, 11, 22);
+  const at = (h, m) => day + (h * 60 + m) * 60000;
+  // A read at 18:07 is before the report: by 18:12 a new read is due.
+  assert.ok(T.lastGrant(at(18, 12)) > at(18, 7));
+  // Every read before 18:30 gets one more read the same evening.
+  assert.ok(T.nextGrant(at(18, 12)) <= at(18, 40));
+  assert.ok(T.nextGrant(at(18, 12)) > at(18, 12));
+  // After the last check of the day, the next one is tomorrow evening.
+  assert.ok(T.nextGrant(at(19, 0)) > at(42, 0));
+  assert.ok(T.lastGrant(at(10, 0)) < at(0, 0));
+});
+
 test("live manifest names the bundle next to it, and the loader carries the same build", () => {
   const dir = resolve(repo, "Operational Command Center");
   const bundle = readFileSync(resolve(dir, "live/occ.bundle.js"), "utf8");

@@ -24,7 +24,7 @@
 (function () {
   'use strict';
 
-const OCC_BAKED = 'e42333';
+const OCC_BAKED = 'c166ed';
 const OCC_LIVE_URL = 'https://raw.githubusercontent.com/Yoonutz/torn-scripts/main/Operational%20Command%20Center/live/';
 
 function occBaked(GM_xmlhttpRequest, GM_getValue, GM_setValue, GM_deleteValue, OCC_BUILD) {
@@ -1042,14 +1042,16 @@ function makeKit(host, root) {
 const PLUGIN_0 = (function () {
 // Company trains pill: the count of trains in the company bank, next to the OCC icon.
 // GET company/profile, field profile.trains (director key, Limited or higher). Max 20 is fixed.
-// Torn adds the daily trains with the company update at ~18:05 TCT (UTC, no DST), so one call just
-// after that, a 12h safety net, a call after training on the company page, or on click.
+// Torn adds the daily trains with the company update (18:04-18:10 TCT, UTC, no DST, later for some
+// company types), so calls at 18:10, 18:20 and 18:40 TCT, a 12h safety net, a call after training on the company page, or on click.
 // No timed call while the tab is hidden; it catches up when the tab is back.
 
 const KEY_TRAINS = 'occ.trains';
 const KEY_TRAINS_LOCK = 'occ.trains.lock';
 const TRAINS_MAX = 20;
-const TRAINS_GRANT = (18 * 60 + 7) * 60000; // 18:07 TCT, as ms after UTC midnight
+// Checks after the company update, as ms after UTC midnight. One call at 18:07 came before the Oil
+// Rig report (18:09 TCT) and showed 0 until the next morning.
+const TRAINS_GRANTS = [18 * 60 + 10, 18 * 60 + 20, 18 * 60 + 40].map((m) => m * 60000);
 const TRAINS_SAFETY = 12 * 3600 * 1000;
 const TRAINS_RETRY = 10 * 60000;
 const TRAINS_AFTER_TRAIN = 4000;
@@ -1083,11 +1085,20 @@ function keyTail(k) {
   return String(k).slice(-4);
 }
 
-// Latest 18:07 TCT at or before now.
+// Latest check time at or before now.
 function lastGrant(now) {
   const day = 86400000;
-  const g = Math.floor(now / day) * day + TRAINS_GRANT;
-  return g <= now ? g : g - day;
+  const d = Math.floor(now / day) * day;
+  const past = TRAINS_GRANTS.map((g) => d + g).filter((g) => g <= now);
+  return past.length ? past[past.length - 1] : d - day + TRAINS_GRANTS[TRAINS_GRANTS.length - 1];
+}
+
+// First check time after now.
+function nextGrant(now) {
+  const day = 86400000;
+  const d = Math.floor(now / day) * day;
+  const next = TRAINS_GRANTS.map((g) => d + g).filter((g) => g > now);
+  return next.length ? next[0] : d + day + TRAINS_GRANTS[0];
 }
 
 // A key that ever got a count is a director's key, so a later "not a director" reply was a hiccup.
@@ -1102,7 +1113,7 @@ function nextAt(c, key) {
   if (c.none) return hadCount(c) ? 0 : c.tried + 86400000;
   const now = Date.now();
   if (c.tried < lastGrant(now)) return 0;
-  let at = Math.min(lastGrant(now) + 86400000, c.tried + TRAINS_SAFETY);
+  let at = Math.min(nextGrant(now), c.tried + TRAINS_SAFETY);
   if (c.retry) at = Math.min(at, c.tried + TRAINS_RETRY);
   return at;
 }
