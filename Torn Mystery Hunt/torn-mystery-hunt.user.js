@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.12
+// @version      1.0.13
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.12';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.13';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -162,10 +162,10 @@
 #tmh .cont-gray,#tmh .msg,#tmh .msg p,#tmh .tmh-lb td{font-weight:normal}
 #tmh .sec{margin:0 0 10px}
 #tmh .lab{color:#9a9a9a;font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
-#tmh .note{background:#333;border-left:3px solid #c9a227;padding:7px 9px;border-radius:3px;color:#eee}
+#tmh .note{background:#333;padding:7px 9px;border-radius:3px;color:#eee}
 #tmh .tmh-sts{margin:2px 0 0 16px}
 #tmh .tmh-st{padding:3px 0}
-#tmh .tmh-bal{margin:8px 0;background:#333;border-left:3px solid #c9a227;padding:7px 9px;border-radius:3px;color:#eee;font-size:14px}
+#tmh .tmh-bal{margin:8px 0;background:#333;padding:7px 9px;border-radius:3px;color:#eee;font-size:14px}
 #tmh .tmh-bal b{color:#fff;font-size:15px}
 #tmh .story{color:#bbb;font-style:italic}
 #tmh .tmh-par{display:block;margin:0 0 8px}
