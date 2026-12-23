@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.31
+// @version      1.0.32
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.31';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.32';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -35,6 +35,7 @@
   let replay = ''; // the case on screen: '' = the weekly case, 'demo', or an unlocked closed case
   const chOpen = {}; // chapter rows the player opened (true) or closed (false)
   const readOpen = {}; // solved steps whose story part is open
+  let histOpen = false; // the Transaction history fold in the Balance row
   let copyMsg = ''; // 'Copied.' after the Copy message button
   let caseMsg = ''; // the result of a past case purchase
   let zoom = ''; // id of the case picture shown larger
@@ -231,7 +232,15 @@
 #tmh .tmh-ci i svg{width:10px;height:10px}
 #tmh .tmh-ci{color:#bbb}
 #tmh .tmh-ico{display:inline-flex;vertical-align:middle}
-#tmh .tmh-copy{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:8px;text-align:center}
+#tmh .tmh-copy{display:flex;align-items:center;gap:8px;margin-top:6px}
+#tmh .tmh-copy .ok{line-height:1;margin:0}
+#tmh .tmh-cc{display:flex;justify-content:flex-end;justify-self:end}
+#tmh .tmh-cc .torn-btn,#tmh .tmh-hend .torn-btn{margin:0}
+#tmh .tmh-hist{margin:0 0 6px 12px;padding-left:10px;border-left:2px solid rgba(128,128,128,.35);max-height:240px;overflow-y:auto}
+#tmh .tmh-ev{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid rgba(128,128,128,.2)}
+#tmh .tmh-ev:last-child{border-bottom:0}
+#tmh .tmh-ev p{margin:0;flex:1;min-width:0}
+#tmh .tmh-ev time{flex:none;text-align:right;font-size:11px;color:#999;line-height:1.3}
 #tmh .tmh-cn b{color:#fff}
 #tmh .tmh-cl.off .tmh-cn b{color:#999}
 #tmh .tmh-cs{font-size:11px;color:#999;margin-top:2px}
@@ -359,7 +368,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     const a = [];
     const short = (t) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
     if (S.demo) a.push({ id: 'demo', title: S.demo.title, sub: 'Demo · free', x: S.demo });
-    (S.past || []).forEach((p) => a.push({ id: p.id, no: p.no, title: p.title, sub: p.unlocked ? 'Past' : `Past · ${cr(S.unlockXanax || 3)}`, lock: !p.unlocked, x: p }));
+    (S.past || []).forEach((p) => a.push({ id: p.id, no: p.no, title: p.title, sub: p.unlocked ? (p.unlockedAt ? 'Purchased, ' + short(p.unlockedAt) : 'Purchased') : `Past · ${cr(S.unlockXanax || 3)}`, lock: !p.unlocked, x: p }));
     if (S.live) a.push({ id: '', title: S.live.title, sub: S.live.status === 'open' ? 'This week · closes ' + day(S.live.closes) : 'Closed', x: S.live });
     if (S.next) a.push({ id: null, pic: S.next.id, title: S.next.title, sub: 'Opens ' + short(S.next.start), lock: true, soon: S.next.start });
     return a;
@@ -436,8 +445,18 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       else end = `<span class="mut tmh-ico">${ICON.lock}</span>`;
       return `<div class="tmh-hl"><b>Hint ${t}</b><span class="tmh-price">${h.free ? 'Free' : cr(t)}</span><span class="tmh-hend">${end}</span></div>`;
     }).join('');
-    const bal = `<div class="tmh-hl"><b>Balance</b><span class="tmh-price">${cr(h.bal)}</span></div>`;
-    return blackBox('Hints', `<div class="tmh-hls">${bal}${rows}</div>` + creditLine());
+    const bal = `<div class="tmh-hls"><div class="tmh-hl"><b>Balance</b><span class="tmh-price">${cr(h.bal)}</span><span class="tmh-hend"><button class="go" data-act="hist">${histOpen ? 'Hide history' : 'Transaction history'}</button></span></div></div>`;
+    return blackBox('Hints', bal + (histOpen ? histList() : '') + `<div class="tmh-hls">${rows}</div>` + creditLine());
+  }
+  // The credit history, newest first, as the rows of the Torn event log (time in TCT, as Torn shows it).
+  function histList() {
+    const list = S.history || [];
+    const tct = (ms) => {
+      const d = new Date(ms);
+      return `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}:${two(d.getUTCSeconds())}<br>${two(d.getUTCDate())}/${two(d.getUTCMonth() + 1)}/${two(d.getUTCFullYear() % 100)}`;
+    };
+    if (!list.length) return '<div class="tmh-hist mut">No transactions yet.</div>';
+    return `<div class="tmh-hist">${list.map((x) => `<div class="tmh-ev"><p>${esc(x.text)}</p><time title="${esc(when(x.at))}">${tct(x.at)}</time></div>`).join('')}</div>`;
   }
   // All cases in one list (as the Missions list rows): icon, title, state, a 10-segment bar, steps solved.
   function caseList(items, onScreen, withCredits) {
@@ -679,6 +698,11 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     if (what === 'zoom' || what === 'unzoom') {
       zoom = what === 'zoom' ? val : '';
       return render();
+    }
+    if (what === 'hist') {
+      histOpen = !histOpen;
+      render();
+      return;
     }
     if (what === 'copy') {
       try {

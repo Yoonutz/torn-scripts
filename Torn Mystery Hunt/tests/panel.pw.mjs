@@ -13,7 +13,8 @@ const shots = process.argv.includes('--shots');
 const now = Date.now();
 const base = {
   player: { id: 123, name: 'Alex' }, unlockPrice: 2000000, unlockXanax: 3, balance: 4, owner: false, ownerReady: true, prices: [1, 2, 3],
-  past: [{ id: 'c001', no: 1, title: 'Old One', start: 1, unlocked: false }, { id: 'c009', no: 9, title: 'Old Two', start: 1, unlocked: true }],
+  past: [{ id: 'c001', no: 1, title: 'Old One', start: 1, unlocked: false }, { id: 'c009', no: 9, title: 'Old Two', start: 1, unlocked: true, unlockedAt: Date.UTC(2026, 11, 20, 12) }],
+  history: [{ at: Date.UTC(2026, 11, 22, 19, 0, 6), kind: 'case', credits: -3, text: 'You bought the past case Old Two for 3 credits.' }, { at: Date.UTC(2026, 11, 22, 18, 0, 0), kind: 'xanax', credits: 7, text: 'You sent 7 Xanax with the message. You got 7 credits.' }],
   case: { id: 'c002', title: 'The Sleeping Guard', status: 'open', start: now - 3600e3, closes: now + 5 * 86400e3, total: 10, step: 2, waitUntil: 0,
     board: [{ id: 1, name: 'Sherlock', at: now - 600e3 }, { id: 2, name: 'Watson', at: now - 300e3 }],
     tale: ['Alex, a thief broke in.', 'Chapter one story.', 'Chapter two story.'],
@@ -76,6 +77,18 @@ async function common(page, name) {
   check(/Time left: 4d 23h 59m \d+s/.test(t), 'time left');
   check((await page.locator('#tmh .tmh-hl').count()) === 4 && t.includes('Balance4 credits') && t.includes('Hint 22 credits') && t.includes('A lens is part of a camera.') && t.includes('mystery hunt minigame'), 'hint cards');
   check(t.includes('Chapter 1: The Shelf') && t.includes('2/2 steps') && t.includes('Chapter 2: The Tool') && t.includes('Current step') && !t.includes('The receipt') && !t.includes('Progress'), 'chapter list');
+  // Transaction history: folded, opens nested under the Balance row, Torn event-log rows with TCT time
+  check(!t.includes('You bought the past case'), 'history must start folded');
+  await page.click('#tmh [data-act="hist"]');
+  const ev = await page.$$eval('#tmh .tmh-hist .tmh-ev', (l) => l.map((x) => x.textContent));
+  check(ev.length === 2 && ev[0] === 'You bought the past case Old Two for 3 credits.19:00:0622/12/26', 'history rows: ' + ev.join(' | '));
+  const r = await page.evaluate(() => {
+    const R = (q) => document.querySelector(q).getBoundingClientRect().right;
+    return [R('#tmh [data-act="hist"]'), R('#tmh [data-act="buy"]'), R('#tmh [data-act="unlock"]'), R('#tmh .tmh-cl:not(.off) .tmh-cc')];
+  });
+  check(Math.abs(r[0] - r[1]) < 1.5 && Math.abs(r[2] - r[3]) < 1.5, 'right edges: history/buy ' + r[0] + '/' + r[1] + ', case buy/count ' + r[2] + '/' + r[3]);
+  await page.click('#tmh [data-act="hist"]');
+  check(!(await page.textContent('#tmh')).includes('You bought the past case'), 'history does not fold');
   const hh = await page.$$eval('#tmh .tmh-hl', (l) => l.map((x) => Math.round(x.getBoundingClientRect().height)));
   check(new Set(hh).size === 1, 'hint rows not the same height: ' + hh.join(','));
   await page.click('#tmh [data-act="ch"][data-v="1"]');
@@ -93,13 +106,15 @@ async function common(page, name) {
   const tiles = await page.$$eval('#tmh .tmh-cl .tmh-cn b', (l) => l.map((x) => x.textContent));
   check(tiles.join('|') === 'The Silent Watcher|Old One|Old Two|' + base.live.title + '|The Bitter Gift', 'case list: ' + tiles.join('|'));
   check((await page.locator('#tmh .tmh-cl.cur').count()) === 1 && t.includes('This week · closes'), 'case on screen in the list');
-  check(t.includes('Past · 3 credits') && !t.includes('minigame case') && !t.includes('Case 1') && (t.match(/Purchase credits with Xanax/g) || []).length === 1 && !/\dx Xanax/.test(t), 'credits text: one message, no Xanax prices');
+  check(t.includes('Past · 3 credits') && /Purchased, \w+/.test(t) && !t.includes('minigame case') && !t.includes('Case 1') && (t.match(/Purchase credits with Xanax/g) || []).length === 1 && !/\dx Xanax/.test(t), 'credits text: one message, no Xanax prices');
   await page.click('#tmh [data-act="unlock"][data-v="c001"]');
   await page.waitForTimeout(200);
   check(urls.some((u) => u.startsWith('POST') && u.includes('/unlock')) && urls.some((u) => u.includes('/state?case=c001')), 'Buy past case: ' + urls.slice(-3).join(' | '));
   await page.click('#tmh [data-act="copy"]');
   await page.waitForTimeout(100);
   check((await page.textContent('#tmh')).includes('Message copied to clipboard'), 'Copy message');
+  const cy = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-copy > *')].map((x) => { const b = x.getBoundingClientRect(); return [b.left, b.top + b.height / 2]; }));
+  check(cy.length === 2 && cy[1][0] > cy[0][0] && Math.abs(cy[0][1] - cy[1][1]) < 1.5, 'copied text not right of the button, centered: ' + JSON.stringify(cy));
   await page.click('#tmh [data-act="buy"]');
   await page.waitForTimeout(200);
   check(urls.some((u) => u.startsWith('POST') && u.includes('/hint')), 'Buy did not call /hint');
