@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.8
+// @version      1.0.9
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.8';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.9';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -163,9 +163,12 @@
 #tmh .sec{margin:0 0 10px}
 #tmh .lab{color:#9a9a9a;font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
 #tmh .note{background:#333;border-left:3px solid #c9a227;padding:7px 9px;border-radius:3px;color:#eee}
+#tmh .tmh-sts{margin:2px 0 0 16px}
+#tmh .tmh-st{padding:3px 0}
+#tmh .tmh-bal{margin:8px 0;background:#333;border-left:3px solid #c9a227;padding:7px 9px;border-radius:3px;color:#eee;font-size:14px}
+#tmh .tmh-bal b{color:#fff;font-size:15px}
 #tmh .story{color:#bbb;font-style:italic}
 #tmh .tmh-par{display:block;margin:0 0 8px}
-#tmh .tmh-bal{margin-top:6px}
 #tmh li.tmh-next{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 #tmh li.tmh-next .torn-btn{flex:none}
 #tmh .tmh-code{font:bold 12px monospace;background:rgba(255,255,255,.12);padding:1px 5px;border-radius:3px;color:inherit}
@@ -312,28 +315,42 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     const cur = c.current;
     const n = 5;
     const per = Math.max(1, Math.round(c.total / n));
+    const L = (i, j) => `${i}${String.fromCharCode(65 + j)}`; // step label: 1A, 1B, ...
+    const at = cur.label ? cur.label.charCodeAt(cur.label.length - 1) - 65 : 0; // place of the current step in its chapter
+    // Every chapter lists its steps, so the full structure shows at a glance. Steps not reached say only "Locked".
+    const sub = (i, from) => {
+      let h = '';
+      for (let j = from; j < per; j++) h += `<li class="off tmh-st">🔒 Step ${L(i, j)} · Locked</li>`;
+      return h;
+    };
     const rows = [];
     for (let i = 1; i <= n; i++) {
       const done = i < cur.chapter;
       const here = i === cur.chapter && !cur.locked;
       if (!done && !here) {
-        rows.push(`<li class="off tmh-ch">🔒 Chapter ${i} · Locked</li>`);
+        rows.push(`<li class="off tmh-ch">🔒 Chapter ${i} · Locked<ul class="chs tmh-sts">${sub(i, 0)}</ul></li>`);
         continue;
       }
       const open = here !== flip.has(i);
-      const head = done ? `✓ Chapter ${i} · Solved` : `<b>Chapter ${i}: ${esc(cur.title)} · Step ${esc(cur.label)}</b>`;
+      const head = done ? `✓ Chapter ${i} · Solved` : `<b>Chapter ${i}: ${esc(cur.title)}</b>`;
       let body = '';
       if (open) {
-        if (here) body = step;
-        else {
+        if (here) {
+          let st = '';
+          for (let j = 0; j < at; j++) st += `<li class="tmh-st">✓ Step ${L(i, j)} · Solved</li>`;
+          st += `<li class="tmh-st"><b>Step ${esc(cur.label)}</b><div class="tmh-chb">${step}</div></li>`;
+          body = `<ul class="chs tmh-sts">${st}${sub(i, at + 1)}</ul>`;
+        } else {
           const lines = (c.tale || []).slice(1 + (i - 1) * per, 1 + i * per);
           body = lines.length ? lines.map((t) => `<span class="tmh-par">${linked(t)}</span>`).join('') : '<span class="mut">Solved.</span>';
+          body = `<div class="tmh-chb">${body}</div>`;
         }
       }
-      rows.push(`<li class="tmh-ch"><a href="#" class="tmh-tog" data-act="ch" data-v="${i}">${open ? '▾' : '▸'} ${head}</a>${open ? `<div class="tmh-chb">${body}</div>` : ''}</li>`);
+      rows.push(`<li class="tmh-ch"><a href="#" class="tmh-tog" data-act="ch" data-v="${i}">${open ? '▾' : '▸'} ${head}</a>${open ? body : ''}</li>`);
     }
     return `<div class="sec"><div class="lab">Chapters</div><ul class="chs">${rows.join('')}</ul></div>`;
   }
+
 
   function caseBox(c) {
     let h = `<div class="sec"><div class="lab">Case</div><b>${esc(c.title)}</b><div class="bar"><i style="width:${Math.round((100 * c.step) / c.total)}%"></i></div>
@@ -488,7 +505,9 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
 
   async function refresh() {
     if (!store.get(KEY, '')) return render();
-    const r = await http('GET', '/state' + (replay ? '?case=' + encodeURIComponent(replay) : ''));
+    show(await http('GET', '/state' + (replay ? '?case=' + encodeURIComponent(replay) : '')));
+  }
+  function show(r) {
     if (r.error) {
       err = r.error;
       if (/does not accept|Put your Torn API key/.test(r.error)) S = null;
@@ -556,10 +575,13 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
         err = r.error || '';
       } else if (what === 'dev' || what === 'adddev' || what === 'deldev') {
         const body = what === 'dev' ? { act: val, case: replay } : { act: what, player: what === 'adddev' ? (document.getElementById('tmh-devid').value || '').trim() : val };
+        devMsg = '<span class="mut">Working...</span>';
+        render(); // the buttons grey out at once, so the press shows before the server answers
         const r = await http('POST', '/dev', body);
         if (what === 'adddev' && !r.error) devClear = true;
         devMsg = r.error ? `<span class="bad">${esc(r.error)}</span>` : `<span class="ok">${esc(r.done || 'Done.')}</span>`;
         busy = false;
+        if (r.state && !r.state.error) return show(r.state); // the server sends the new state with the answer
         return refresh();
       } else if (what === 'buy') {
         const r = await http('POST', '/hint', { case: replay });

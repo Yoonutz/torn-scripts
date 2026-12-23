@@ -61,7 +61,7 @@ await run(1280, base, 'step', async (page) => {
   check(txt.includes('A lens is part of a camera.') && txt.includes('Hint 3: 3x Xanax for the answer.'), 'hint lines missing');
   check(txt.includes('Time left:'), 'Time left line missing');
   const chs = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-ch')].map((l) => l.textContent.trim().slice(0, 40)));
-  check(chs[0].startsWith('▸ ✓ Chapter 1 · Solved') && chs[1].startsWith('▾ Chapter 2: The Tool · Step 2A') && chs.slice(2).every((x) => x === '🔒 Chapter ' + x.slice(11, 12) + ' · Locked'), 'chapters: ' + JSON.stringify(chs));
+  check(chs[0].startsWith('▸ ✓ Chapter 1 · Solved') && chs[1].startsWith('▾ Chapter 2: The Tool') && chs.slice(2).every((x) => x.startsWith('🔒 Chapter ' + x.slice(11, 12) + ' · Locked') && x.includes('🔒 Step ' + x.slice(11, 12) + 'A · Locked')), 'chapters: ' + JSON.stringify(chs));
   check(!chs.some((x) => /opens|your time|in \d/.test(x)), 'locked chapter gives a time away');
   await page.click('#tmh .tmh-tog[data-v="1"]');
   check((await page.textContent('#tmh .tmh-ch')).includes('Chapter one story.'), 'chapter 1 did not expand');
