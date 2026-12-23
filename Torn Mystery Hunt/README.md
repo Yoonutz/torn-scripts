@@ -22,7 +22,7 @@ winner board.
 ## Install
 
 1. Install the script in Tampermonkey (or Torn PDA).
-2. Click **Mystery Hunt** in the new **Minigames** section of the left Torn sidebar (below Lists), or the 🔍 button at the bottom left of any Torn page.
+2. Click **Mystery Hunt** in the new **Minigames** section of the left Torn sidebar (below Lists).
 3. Put a **Public** API key in the panel ([make one here](https://www.torn.com/preferences.php#tab=api)). The panel shows "Key saved". "Change key" and "Remove key" are below it.
 
 ## API key use (Torn API ToS)

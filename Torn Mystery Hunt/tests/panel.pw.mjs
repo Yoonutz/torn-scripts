@@ -32,7 +32,7 @@ async function run(width, state, name, flow) {
     if (url.endsWith('/answer')) return JSON.stringify(JSON.parse(data).answer.toLowerCase() === 'spy camera' ? { correct: true, line: 'x' } : { correct: false });
     return JSON.stringify(state);
   });
-  await page.setContent('<html><head></head><body style="margin:0;background:#191919;height:900px"><div style="color:#888;padding:20px;font:14px Arial">Torn page</div></body></html>');
+  await page.setContent('<html><head></head><body style="margin:0;background:#191919;height:900px"><div style="color:#888;padding:20px;font:14px Arial">Torn page</div><div class="header"><h2>Lists</h2></div><div id="nav-friends_list"><div><a href="#"><span class="svgIconWrap"><svg></svg></span><span class="linkName">Friends</span></a></div></div></body></html>');
   await page.evaluate(() => {
     window.__gm = { 'tmh.key': 'aaaaaaaaaaaaaaaa' };
     window.GM_getValue = (k, d) => (k in __gm ? __gm[k] : d);
@@ -40,7 +40,7 @@ async function run(width, state, name, flow) {
     window.GM_xmlhttpRequest = (o) => window.__srv(o.method, o.url, o.data || null).then((t) => o.onload({ status: 200, responseText: t }));
   });
   await page.addScriptTag({ content: SCRIPT });
-  await page.click('#tmh-btn');
+  await page.click('#nav-tmh a');
   await page.waitForSelector('#tmh .note');
   const sizes = await page.evaluate(() => [...document.querySelectorAll('#tmh, #tmh *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible').map((e) => e.className || e.tagName));
   check(sizes.length === 0, `${name}@${width}: horizontal overflow in ${sizes.join(',')}`);

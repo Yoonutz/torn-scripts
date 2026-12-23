@@ -97,7 +97,6 @@
   }
 
   const CSS = `
-#tmh-btn{position:fixed;left:10px;bottom:70px;z-index:99998;width:38px;height:38px;border-radius:50%;border:1px solid #555;background:#333;color:#fff;font-size:19px;line-height:36px;text-align:center;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.4);padding:0}
 #tmh{position:fixed;left:8px;bottom:116px;z-index:99999;width:340px;max-width:calc(100vw - 16px);max-height:70vh;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;background:#2b2b2b;color:#ddd;border:1px solid #444;border-radius:6px;font:13px/1.45 Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.5);overflow-wrap:anywhere}
 #tmh *{box-sizing:border-box}
 #tmh .h{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#222;border-bottom:1px solid #444;font-weight:bold;color:#fff}
@@ -352,14 +351,6 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
     setInterval(() => {
       if (!document.hidden) sideNav();
     }, 2000);
-    if (document.getElementById('tmh-btn')) return;
-    const b = document.createElement('button');
-    b.id = 'tmh-btn';
-    b.type = 'button';
-    b.title = 'Mystery Hunt';
-    b.textContent = '🔍';
-    b.addEventListener('click', () => toggle(!open));
-    document.body.appendChild(b);
     document.addEventListener('visibilitychange', () => {
       schedule();
       if (open && !document.hidden) refresh();
