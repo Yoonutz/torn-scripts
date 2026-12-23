@@ -73,13 +73,20 @@ async function common(page, name) {
   const t = await page.textContent('#tmh');
   check(t.includes('Previous story (2)') && t.includes('Chapter two story.') && t.includes('Chapter 2: The Tool · The lens'), 'story or step head');
   check(/Time left: 4d 23h 59m \d+s/.test(t), 'time left');
-  check((await page.locator('#tmh .tmh-hl').count()) === 3 && t.includes('Balance: 4x Xanax') && t.includes('A lens is part of a camera.') && t.includes('mystery hunt minigame'), 'hint cards');
-  check(t.includes('✓ The Shelf') && t.includes('▶ The Tool') && t.includes('🔒 Chapter 3'), 'step bar chapter names');
+  check((await page.locator('#tmh .tmh-hl').count()) === 4 && t.includes('Balance4x Xanax') && t.includes('A lens is part of a camera.') && t.includes('mystery hunt minigame'), 'hint cards');
+  check(t.includes('Chapter 1: The Shelf') && t.includes('2/2 steps') && t.includes('Chapter 2: The Tool') && t.includes('Current step') && !t.includes('The receipt') && !t.includes('Progress'), 'chapter list');
+  const hh = await page.$$eval('#tmh .tmh-hl', (l) => l.map((x) => Math.round(x.getBoundingClientRect().height)));
+  check(new Set(hh).size === 1, 'hint rows not the same height: ' + hh.join(','));
+  await page.click('#tmh [data-act="ch"][data-v="1"]');
+  check((await page.textContent('#tmh')).includes('The receipt'), 'chapter 1 does not open');
+  await page.click('#tmh [data-act="read"][data-v="0"]');
+  check((await page.textContent('#tmh .tmh-tale')).includes('Chapter one story.'), 'Read does not show the step story');
   check(await page.evaluate(() => [...document.querySelectorAll('#tmh .note a')].some((x) => x.textContent === 'Super Store')), 'Super Store link');
   const lb = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tr')].map((r) => [...r.children].map((c) => c.textContent.trim())));
   check(lb[0].join('|') === 'Position|Player|Finished' && lb[2][1] === 'Watson', 'leaderboard');
-  const tiles = await page.$$eval('#tmh .tmh-tile .tmh-tt', (l) => l.map((x) => x.textContent));
-  check(tiles.join('|') === 'The Silent Watcher|Old One|Old Two|The Bitter Gift', 'other case tiles: ' + tiles.join('|'));
+  const tiles = await page.$$eval('#tmh .tmh-cl .tmh-cn b', (l) => l.map((x) => x.textContent));
+  check(tiles.join('|') === 'The Silent Watcher|Old One|Old Two|' + base.live.title + '|The Bitter Gift', 'case list: ' + tiles.join('|'));
+  check((await page.locator('#tmh .tmh-cl.cur').count()) === 1 && t.includes('This week · closes'), 'case on screen in the list');
   check(t.includes('minigame case 1') && t.includes('send 3x Xanax to') && t.includes('with the message on the case') && !t.includes('Case 1'), 'unlock text');
   await page.click('#tmh [data-act="buy"]');
   await page.waitForTimeout(200);
@@ -98,7 +105,7 @@ async function common(page, name) {
   const { browser, page } = await open(390, base);
   await page.waitForSelector('#tmh .tmh-ring');
   const t = await page.textContent('#tmh');
-  check((await page.locator('#tmh .tmh-hl').count()) === 3 && (await page.locator('#tmh .tmh-tile').count()) === 4 && t.includes('A lens is part of a camera.'), 'phone layout');
+  check((await page.locator('#tmh .tmh-hl').count()) === 4 && (await page.locator('#tmh .tmh-cl').count()) === 5 && t.includes('A lens is part of a camera.'), 'phone layout');
   await common(page, 'phone-step');
   await browser.close();
 }
@@ -114,11 +121,11 @@ Object.assign(demo.case, { demo: true, status: 'demo', board: [], nextHint: { ti
 demo.resume = { ...demo.demo };
 for (const w of [1280, 390]) {
   const { browser, page, urls } = await open(w, demo);
-  await page.waitForSelector('#tmh .tmh-tile');
+  await page.waitForSelector('#tmh .tmh-cl');
   await page.waitForTimeout(200);
   const t = await page.textContent('#tmh');
   check(urls.some((u) => u.includes('/state?case=demo')), 'resume demo');
-  check(t.includes('Demo case') && t.includes('Free') && !t.includes('Leaderboard') && t.includes('mystery hunt minigame') && t.includes('Balance: 4x Xanax'), 'demo text @' + w);
+  check(t.includes('Demo case') && t.includes('Free') && !t.includes('Leaderboard') && t.includes('mystery hunt minigame') && t.includes('Balance4x Xanax'), 'demo text @' + w);
   if (w === 1280) check(await page.evaluate(() => { const b = document.querySelector('#tmh [data-act="buy"]'); return b && !b.disabled && b.textContent === 'Open'; }), 'demo Open button');
   await common(page, 'demo-' + w);
   await browser.close();
@@ -129,7 +136,7 @@ Object.assign(solved.case, { doneAt: now - 60e3, step: 10, current: null, chapte
   const { browser, page } = await open(1280, solved);
   await page.waitForSelector('#tmh .tmh-ring');
   const t = await page.textContent('#tmh');
-  check(t.includes('Case solved') && !(await page.$('#tmh .tmh-hl')) && t.includes('✓ Title 5'), 'solved');
+  check(t.includes('Case solved') && !(await page.$('#tmh .tmh-hl')) && t.includes('Chapter 5: Title 5') && !t.includes('Current step'), 'solved');
   await browser.close();
 }
 const big = clone(base);
