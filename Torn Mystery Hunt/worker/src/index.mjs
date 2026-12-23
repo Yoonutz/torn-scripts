@@ -6,9 +6,10 @@
 //   POST /owner    { key }             owner only: saves the Limited key that reads hint payments
 //   POST /dev      { act, case }       owner only: developer tools (free hint, solve step, unlock all, reset)
 //   ?case=<id> on /state and /answer: replay a closed case the player unlocked ($2m, "minigame case N")
-// Cron: every 5 minutes, reads the owner's events and opens paid hints.
+//   POST /hint     { case }            spends the Xanax hint balance on the next hint of the current step
+// Cron: every 5 minutes, reads the owner's events: hint Xanax goes to the player's balance.
 // Player keys are never stored: only a SHA-256 hash, to skip a Torn lookup for one day.
-import { DAY, CASE_DAYS, PRICES, UNLOCK_PRICE, normalize, isCorrect, parseCash, parseItem, isHintText, HINT_ITEM, unlockNo, caseNo, flatSteps, caseClock, rateGate, nextHint, fill, tale } from "./game.mjs";
+import { DAY, CASE_DAYS, PRICES, UNLOCK_PRICE, normalize, isCorrect, parseCash, parseItem, isHintText, HINT_ITEM, unlockNo, caseNo, flatSteps, caseClock, rateGate, fill, tale } from "./game.mjs";
 
 const TORN = "https://api.torn.com/v2";
 const CORS = {
@@ -179,6 +180,7 @@ export async function state(env, me, now, want = "") {
     next: next ? { title: next.data.title, start: next.start } : null,
     case: null,
     unlockPrice: UNLOCK_PRICE,
+    balance: await balanceOf(env, me.id),
     dev: devOn ? DEV : undefined,
     devs: isOwner ? await devList(env) : undefined,
     past: await past(env, me, now),
@@ -271,8 +273,11 @@ export async function poll(env, now, fetcher = fetch) {
     const seen = await env.DB.prepare("SELECT 1 FROM payments WHERE event_id = ?").bind(ev.id).first();
     if (seen) continue;
     let result = "no open case";
-    let cur = null;
-    if (no) {
+    if (xan) {
+      // Hint Xanax goes to the player's hint balance. The player spends it on the page (POST /hint).
+      await env.DB.prepare("INSERT INTO balance (player, xanax) VALUES (?, ?) ON CONFLICT(player) DO UPDATE SET xanax = xanax + excluded.xanax").bind(cash.from, cash.amount).run();
+      result = "balance +" + cash.amount;
+    } else if (no) {
       const all = (await env.DB.prepare("SELECT id, start FROM cases").all()).results || [];
       const r = all.find((x) => caseNo(x.id) === no);
       if (!r || caseClock(r.start, now).status !== "closed") result = "case " + no + " is not closed";
@@ -281,36 +286,38 @@ export async function poll(env, now, fetcher = fetch) {
         await env.DB.prepare("INSERT OR IGNORE INTO unlocks (case_id, player, at) VALUES (?, ?, ?)").bind(r.id, cash.from, ev.timestamp * 1000).run();
         result = "unlock " + r.id;
       }
-    } else {
-      // A hint goes to the replay the player had open last, else to the open case.
-      const a = await env.DB.prepare("SELECT case_id FROM active WHERE player = ?").bind(cash.from).first();
-      const r = a && parseRow(await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(a.case_id).first());
-      if (r && caseClock(r.start, now).status === "closed" && (await unlocked(env, r.id, cash.from))) cur = r;
-      else {
-        const c = (await cases(env, now, cash.from)).cur;
-        if (c && caseClock(c.start, now).status === "open") cur = c;
-      }
-    }
-    if (cur) {
-      // The hint is for the step the player was on when the cash was sent, not when this poll runs.
-      const paidAt = ev.timestamp * 1000;
-      const at = await env.DB.prepare("SELECT MAX(step) AS step FROM step_log WHERE case_id = ? AND player = ? AND at <= ?").bind(cur.id, cash.from, paidAt).first();
-      const step = (at && at.step) || 0;
-      if (step >= flatSteps(cur.data).length) result = "case solved";
-      else {
-        const got = await bought(env, cur.id, cash.from, step);
-        const h = nextHint(got, cash.amount);
-        if (h.ok) {
-          await env.DB.prepare("INSERT OR IGNORE INTO hints (case_id, player, step, tier, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, cash.from, step, h.tier, paidAt).run();
-          result = "hint " + h.tier + " step " + step;
-        } else result = h.tier ? "amount does not match hint " + h.tier : "no hints left";
-      }
     }
     await env.DB.prepare("INSERT OR IGNORE INTO payments (event_id, player, amount, at, result) VALUES (?, ?, ?, ?, ?)").bind(ev.id, cash.from, cash.amount, ev.timestamp, result).run();
     done.push(result);
   }
   await setMeta(env, "events_from", last);
   return { read: events.length, payments: done };
+}
+
+async function balanceOf(env, pid) {
+  const r = await env.DB.prepare("SELECT xanax FROM balance WHERE player = ?").bind(pid).first();
+  return (r && r.xanax) || 0;
+}
+
+// Buy the next hint of the current step with the Xanax balance: 1, 2 or 3 Xanax.
+export async function buyHint(env, me, want, now) {
+  const { cur, replay } = await pick(env, me, now, want || "");
+  if (!cur) return { error: "No case is open." };
+  const clock = clockOf(cur, now, replay);
+  if (clock.status !== "open" && !replay) return { error: "This case is closed." };
+  const steps = flatSteps(cur.data);
+  const pr = await progress(env, cur.id, me.id);
+  if (pr.done_at || pr.step >= steps.length) return { error: "You solved this case." };
+  if (steps[pr.step].chapter >= clock.open) return { error: "This chapter is not open yet." };
+  const got = await bought(env, cur.id, me.id, pr.step);
+  if (got.length >= PRICES.length) return { error: "All 3 hints are open." };
+  const tier = got.length + 1;
+  const price = PRICES[tier - 1];
+  const r = await env.DB.prepare("UPDATE balance SET xanax = xanax - ? WHERE player = ? AND xanax >= ?").bind(price, me.id, price).run();
+  const changed = r && r.meta ? r.meta.changes : r && r.changes;
+  if (!changed) return { error: "Not enough Xanax in your hint balance: Hint " + tier + " costs " + price + "." };
+  await env.DB.prepare("INSERT OR IGNORE INTO hints (case_id, player, step, tier, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, me.id, pr.step, tier, now).run();
+  return { ok: true, tier, balance: await balanceOf(env, me.id) };
 }
 
 // Developer tools: only the owner's key and the keys of his testers pass. Adding or removing testers: owner only. The script only shows what the server sends here.
@@ -422,6 +429,10 @@ export default {
       if (req.method === "POST" && url.pathname === "/answer") {
         const body = await req.json().catch(() => ({}));
         return json(await answer(env, me, body.answer, now, body.case || ""));
+      }
+      if (req.method === "POST" && url.pathname === "/hint") {
+        const body = await req.json().catch(() => ({}));
+        return json(await buyHint(env, me, body.case || "", now));
       }
       if (req.method === "POST" && url.pathname === "/dev") return json(await dev(env, me, await req.json().catch(() => ({})), now));
       if (req.method === "POST" && url.pathname === "/owner") return ownerKey(env, me, await req.json().catch(() => ({})), fetcher);
