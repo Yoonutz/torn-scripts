@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.1
+// @version      1.0.2
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -139,6 +139,11 @@
 #tmh .chs li:last-child{border-bottom:0}
 #tmh .tmh-tog{color:inherit;text-decoration:none;display:block}
 #tmh .tmh-chb{margin:6px 0 4px}
+#tmh .tmh-lb{width:100%;border-collapse:collapse}
+#tmh .tmh-lb th{text-align:left;font-weight:bold;padding:3px 0;border-bottom:1px solid rgba(128,128,128,.4)}
+#tmh .tmh-lb td{padding:3px 0;border-bottom:1px solid rgba(128,128,128,.25)}
+#tmh .tmh-lb tr:last-child td{border-bottom:0}
+#tmh .tmh-lb td:last-child,#tmh .tmh-lb th:last-child{text-align:right;white-space:nowrap;padding-left:8px}
 #tmh.pg .b{padding:12px 14px}
 #tmh .h{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#222;border-bottom:1px solid #444;font-weight:bold;color:#fff}
 #tmh .h span{flex:1;min-width:0}
@@ -217,14 +222,21 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     const me = S && S.player ? String(S.player.id) : '';
     const mine = b.findIndex((x) => String(x.id) === me);
     const show = [...new Set([0, 1, 2, 3, 4, mine, b.length - 1])].filter((i) => i >= 0 && i < b.length).sort((x, y) => x - y);
+    // Two columns: Player and Finished (Torn City Time only).
+    const tct = (ms) => {
+      const d = new Date(ms);
+      const W = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return `${W[d.getUTCDay()]}, ${M[d.getUTCMonth()]} ${d.getUTCDate()}, ${two(d.getUTCHours())}:${two(d.getUTCMinutes())} TCT`;
+    };
     const row = (x, i) =>
-      `<li${String(x.id) === me ? ' class="ok"' : ''}>${medal[i] || '#' + (i + 1)} <a href="https://www.torn.com/profiles.php?XID=${x.id}" target="_blank" rel="noopener">${esc(x.name || x.id)}</a> <span class="mut">finished ${day(x.at)}, ${x.hints} hint${x.hints === 1 ? '' : 's'}${x.dev ? ' · developer test, only you see this row' : ''}</span></li>`;
+      `<tr${String(x.id) === me ? ' class="ok"' : ''}><td>${medal[i] || '#' + (i + 1)} <a href="https://www.torn.com/profiles.php?XID=${x.id}" target="_blank" rel="noopener">${esc(x.name || x.id)}</a>${x.dev ? ' <span class="mut">(developer test, only you see this row)</span>' : ''}</td><td>${tct(x.at)}</td></tr>`;
     let rows = '';
     show.forEach((i, k) => {
-      if (k && i > show[k - 1] + 1) rows += '<li class="mut">...</li>';
+      if (k && i > show[k - 1] + 1) rows += '<tr class="mut"><td>...</td><td></td></tr>';
       rows += row(b[i], i);
     });
-    return `<div class="sec"><div class="lab">Leaderboard</div><ul class="chs">${rows}</ul></div>`;
+    return `<div class="sec"><div class="lab">Leaderboard</div><table class="tmh-lb"><thead><tr><th>Player</th><th>Finished</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
   // Closed cases: unlock with $2m and "minigame case N", then play them as a replay.
