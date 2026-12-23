@@ -130,6 +130,9 @@ test("owner key: only the owner can save it; hint Xanax fills the balance; the p
   await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "super store" });
   assert.deepEqual(await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", {}), { ok: true, tier: 1, balance: 0 });
   assert.match((await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", {})).error, /Hint 2 costs 2/);
+  s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.deepEqual(s.history.filter((h) => h.kind === "hint").map((h) => h.credits).sort(), [-1, -1, -2, -3]);
+  assert.deepEqual(s.history.filter((h) => h.kind === "xanax").map((h) => h.credits).sort(), [1, 2, 4]);
   EVENTS = [];
 });
 
@@ -185,7 +188,7 @@ test("developer tools: only the owner; free hint, solve, unlock, reset; dev fini
   assert.equal((await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).dev, undefined);
   assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "hint" })).error, /Only the game owner/);
   let s = await call(env, "GET", "/state", "oooooooooooooooo");
-  assert.deepEqual(s.dev.map((d) => d.act), ["hint", "solve", "solveall", "balance", "unlock", "reset"]);
+  assert.deepEqual(s.dev.map((d) => d.act), ["hint", "solve", "solveall", "balance", "unbalance", "unlock", "reset"]);
   assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "hint" })).ok, true);
   s = await call(env, "GET", "/state", "oooooooooooooooo");
   assert.deepEqual(s.case.hints.map((h) => h.tier), [1]);
@@ -215,7 +218,7 @@ test("testers: only the owner adds or removes them; a tester gets the developer 
   o = await call(env, "GET", "/state", "oooooooooooooooo");
   assert.deepEqual(o.devs, [{ id: 123, name: "Alex" }]);
   a = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
-  assert.deepEqual(a.dev.map((d) => d.act), ["hint", "solve", "solveall", "balance", "unlock", "reset"]);
+  assert.deepEqual(a.dev.map((d) => d.act), ["hint", "solve", "solveall", "balance", "unbalance", "unlock", "reset"]);
   assert.equal(a.devs, undefined); // a tester does not see the tester list
   assert.equal(a.case.id, "t1"); // a tester sees the test case
   assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "adddev", player: "456" })).error, /Only the game owner can/);
@@ -238,10 +241,12 @@ test("developer tools: solve the full case at once", async () => {
   assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "solveall" })).error, /Only the game owner/);
 });
 
-test("developer tools: add 6 Xanax to the own hint balance", async () => {
+test("developer tools: add or remove 6 credits of the own balance", async () => {
   const { env } = setup(-1000);
-  assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "balance" })).done, "Hint balance: 6x Xanax.");
+  assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "balance" })).done, "Balance: 6 credits.");
   assert.equal((await call(env, "GET", "/state", "oooooooooooooooo")).balance, 6);
+  assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "unbalance" })).done, "Balance: 0 credits.");
+  assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "unbalance" })).done, "Balance: 0 credits."); // not below 0
   assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "balance" })).error, /Only the game owner/);
 });
 
@@ -319,5 +324,9 @@ test("a past case can be bought with 3 credits of the balance", async () => {
   const s = await call(env, "GET", "/state?case=c1", "aaaaaaaaaaaaaaaa");
   assert.equal(s.case.status, "replay");
   assert.equal(s.past[0].unlocked, true);
+  assert.ok(s.past[0].unlockedAt > 0);
+  // the credit history: newest first, like the Torn event log
+  assert.deepEqual(s.history.map((h) => [h.kind, h.credits]), [["case", -3], ["xanax", 4]]);
+  assert.match(s.history[0].text, /bought the past case .* for 3 credits/);
   EVENTS = [];
 });
