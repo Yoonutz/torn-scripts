@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.35
+// @version      1.0.36
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.35';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.36';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -96,13 +96,18 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const money = (n) => (n >= 1e6 ? '$' + n / 1e6 + 'm' : '$' + n / 1e3 + 'k');
   const two = (n) => String(n).padStart(2, '0');
-  // Key words in the story, steps and hints link to the Torn page where the player goes next.
-  // Shops without a known direct link go to the City map, where each shop is.
+  // Key words in the story, steps and hints link to the Torn page where the player goes next (links from the City page).
   const CITY = 'https://www.torn.com/city.php';
+  const T = 'https://www.torn.com/';
+  const SHOP = (k) => T + 'shops.php?step=' + k;
   const LINKS = [
-    ["Bits 'n' Bobs", 'https://www.torn.com/shops.php?step=bitsnbobs'],
-    ['Super Store', CITY], ['Pharmacy', CITY], ['Post Office', CITY], ["Sally's Sweet Shop", CITY], ['Jewelry Store', CITY],
-    ['Print Store', CITY], ["Big Al's Gun Shop", CITY], ['TC Clothing', CITY], ['Torn City', CITY],
+    ["Bits 'n' Bobs", SHOP('bitsnbobs')], ['Super Store', SHOP('super')], ['Pharmacy', SHOP('pharmacy')], ['Post Office', SHOP('postoffice')],
+    ["Sally's Sweet Shop", SHOP('candy')], ['Jewelry Store', SHOP('jewelry')], ['Print Store', SHOP('printstore')], ["Big Al's Gun Shop", T + 'bigalgunshop.php'],
+    ['TC Clothing', SHOP('clothes')], ['Cyber Force', SHOP('cyberforce')], ['Docks', SHOP('docks')], ['Pawn Shop', SHOP('pawnshop')],
+    ['Nikeh Performance', SHOP('nikeh')], ['Recycling Center', SHOP('recyclingcenter')], ['Education', T + 'page.php?sid=education'],
+    ['Stock Market', T + 'page.php?sid=stocks'], ['Gym page', T + 'gym.php'], ['Estate Agents', T + 'estateagents.php'], ['Raceway', T + 'page.php?sid=racing'],
+    ['Crimes page', T + 'crimes.php'], ['Museum', T + 'museum.php'], ['Merits', T + 'page.php?sid=awards&tab=merits'], ['Awards', T + 'page.php?sid=awards'],
+    ['Item Market', T + 'page.php?sid=ItemMarket'], ['Torn City', CITY],
   ];
   const LINK_RE = new RegExp(LINKS.map(([w]) => esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
   const linked = (s) => esc(s).replace(LINK_RE, (m) => `<a href="${LINKS.find(([w]) => esc(w) === m)[1]}" target="_blank" rel="noopener">${m}</a>`);
@@ -328,7 +333,9 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       ? `<div class="mut" style="margin-top:8px">Testers (only you see this list): ${S.devs.length ? S.devs.map((d) => `<a href="https://www.torn.com/profiles.php?XID=${d.id}" target="_blank" rel="noopener">${esc(d.name || 'Player')} [${d.id}]</a> <a href="#" data-act="deldev" data-v="${d.id}" title="Remove this tester" class="tmh-ico">${ICON.close}</a>`).join(' · ') : 'none'}</div>` +
         `<div class="row" style="margin-top:6px"><input id="tmh-devid" maxlength="12" placeholder="Player ID" autocomplete="off"><button class="go" data-act="adddev"${busy ? ' disabled' : ''}>Add tester</button></div>`
       : '';
-    return `<div class="sec"><div class="lab">Developer</div><div class="devrow">${btns}</div>${devs}${devMsg ? `<div class="mut" style="margin-top:4px">${devMsg}</div>` : ''}</div>`;
+    // Daily clue check: the server reads the Torn data again. Only the owner gets the problems list.
+    const clues = S.clueErrors && S.clueErrors.length ? `<div class="mut" style="margin-top:6px">Clue check problems (only you see this): ${S.clueErrors.map(esc).join(' · ')}</div>` : '';
+    return `<div class="sec"><div class="lab">Developer</div><div class="devrow">${btns}</div>${devs}${clues}${devMsg ? `<div class="mut" style="margin-top:4px">${devMsg}</div>` : ''}</div>`;
   }
   function devSwitch() {
     let sw = document.getElementById('tmh-devsw');
@@ -488,8 +495,10 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
   // Chapters (as the Missions step list): each chapter is one row, its steps are under it.
   // A solved step has a Read button: it shows the story part of that step.
   function chapterList(c) {
-    const n = 5;
-    const per = Math.max(1, Math.round(c.total / n));
+    // The shape (steps in each chapter) comes from the server. Older data: 5 chapters of equal size.
+    const shape = c.shape && c.shape.length ? c.shape : Array.from({ length: 5 }, () => Math.max(1, Math.round(c.total / 5)));
+    const n = shape.length;
+    const first = shape.map((_, k) => shape.slice(0, k).reduce((a, b) => a + b, 0));
     const chs = c.chapters || [];
     const tale = c.tale || [];
     const curCh = c.doneAt ? n + 1 : c.current ? c.current.chapter : 1;
@@ -499,11 +508,12 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       const done = k < curCh;
       const now = k === curCh;
       const open = chOpen[k] !== undefined ? chOpen[k] : now;
-      const solved = Math.max(0, Math.min(per, c.step - (k - 1) * per));
+      const per = shape[k - 1];
+      const solved = Math.max(0, Math.min(per, c.step - first[k - 1]));
       h += `<div class="tmh-row ch${ch ? '' : ' off'}" data-act="ch" data-v="${k}"><span class="tmh-sq${done ? ' d' : now ? ' n' : ''}">${done ? ICON.done : now ? ICON.now : ICON.lock}</span><div class="tmh-rn"><b>${ch ? `Chapter ${k}: ${esc(ch.title)}` : 'Chapter ' + k}</b><div class="tmh-rs">${ch ? `${solved}/${per} steps` : 'Locked'}</div></div><span class="tmh-dot${done ? ' d' : now ? ' n' : ''}"></span></div>`;
       if (!open || !ch) continue;
       for (let s = 0; s < per; s++) {
-        const i = (k - 1) * per + s;
+        const i = first[k - 1] + s;
         const sub = ch.steps && ch.steps[s];
         const sd = i < c.step;
         const sn = i === c.step && !c.doneAt;
