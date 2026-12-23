@@ -93,9 +93,10 @@ test("sixth answer in a minute starts a 1 minute wait", async () => {
 });
 
 test("full case: finish puts the player on the board", async () => {
-  const { env } = setup(-DAY - 1000);
+  const { env } = setup(-2 * DAY - 1000);
   for (const a of ["super store", "personal computer", "spy camera"]) assert.equal((await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: a })).correct, true);
   const s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.deepEqual(s.case.shape, [2, 1]);
   assert.equal(s.case.place, 1);
   assert.equal(s.case.outro, "Case closed, Alex.");
   assert.equal(s.case.board[0].name, "Alex");
