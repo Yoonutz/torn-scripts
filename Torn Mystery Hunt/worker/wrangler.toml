@@ -1,0 +1,34 @@
+name = "mystery-hunt"
+main = "src/index.mjs"
+compatibility_date = "2026-08-01"
+
+# Hint payments: read the owner's Torn events every 5 minutes (the panel also asks for a read
+# when it is open, at most once a minute).
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Cases, players, progress, hints. Schema: schema.sql. The case bank (with answers) lives only
+# here, never in this public repo.
+[[d1_databases]]
+binding = "DB"
+database_name = "mystery-hunt"
+database_id = "32da4279-b93a-48a0-9531-04466236dcc7"
+
+# Each panel request can cost one Torn lookup: cap callers so nobody burns the free plan.
+[[ratelimits]]
+name = "PER_IP"
+namespace_id = "2811"
+
+  [ratelimits.simple]
+  limit = 40
+  period = 60
+
+[vars]
+OWNER = "2805199"
+
+[observability]
+enabled = true
+
+# Player keys arrive in the Authorization header: no invocation logs, so keys are never kept.
+[observability.logs]
+invocation_logs = false

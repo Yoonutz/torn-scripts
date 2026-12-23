@@ -1,0 +1,141 @@
+// Worker routes with a fake Torn and a D1 stand-in (node:sqlite). Run: node --test "Torn Mystery Hunt/worker/test/worker.test.mjs"
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import worker, { poll } from "../src/index.mjs";
+import { DAY } from "../src/game.mjs";
+
+function d1() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(new URL("../schema.sql", import.meta.url), "utf8"));
+  const stmt = (sql, args = []) => ({
+    bind: (...a) => stmt(sql, a),
+    first: async () => db.prepare(sql).get(...args) || null,
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    run: async () => db.prepare(sql).run(...args),
+  });
+  return { prepare: (sql) => stmt(sql), batch: async (list) => Promise.all(list.map((s) => s.run())), raw: db };
+}
+
+const CASE = {
+  title: "The Potato Camera",
+  intro: "{name}, a thief broke into your {property}.",
+  outro: "Case closed, {name}.",
+  chapters: [
+    { title: "The Shelf", steps: [{ note: "Shelf note for {name}", answers: ["Super Store"], line: "Correct line", hints: ["n1", "p1", "Super Store"] }, { note: "Price note", answers: ["Personal Computer"], hints: ["a", "b", "c"] }] },
+    { title: "The Tool", steps: [{ note: "Lens note", answers: ["Spy Camera"], hints: ["a", "b", "c"], options: ["Spy Camera", "RS232 Cable"] }] },
+  ],
+};
+
+const KEYS = { aaaaaaaaaaaaaaaa: 123, oooooooooooooooo: 2805199 };
+let EVENTS = [];
+function fakeTorn(url, init) {
+  const key = init.headers.Authorization.replace("ApiKey ", "");
+  const id = KEYS[key];
+  const u = new URL(url);
+  let body;
+  if (!id) body = { error: { code: 2, error: "Incorrect key" } };
+  else if (u.pathname === "/v2/user") body = { profile: { id, name: id === 123 ? "Alex" : "KamiRen", property: { id: 1, name: "Private Island" } }, faction: null, job: { name: "Oil Rig" } };
+  else if (u.pathname === "/v2/user/basic") body = { profile: { id } };
+  else if (u.pathname === "/v2/user/events") body = { events: EVENTS };
+  return Promise.resolve(new Response(JSON.stringify(body)));
+}
+
+function setup(startOffset) {
+  const env = { DB: d1(), OWNER: "2805199" };
+  const start = Date.now() + startOffset;
+  env.DB.raw.prepare("INSERT INTO cases (id, start, data) VALUES (?, ?, ?)").run("c1", start, JSON.stringify(CASE));
+  return { env, start };
+}
+const call = (env, method, path, key, body) =>
+  worker.fetch(new Request("https://x" + path, { method, headers: { Authorization: "ApiKey " + key, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined }), env, null, fakeTorn).then((r) => r.json());
+
+test("state fills the story with the player's own data", async () => {
+  const { env } = setup(-1000);
+  const s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.equal(s.player.name, "Alex");
+  assert.equal(s.case.intro, "Alex, a thief broke into your Private Island.");
+  assert.equal(s.case.current.note, "Shelf note for Alex");
+  assert.equal(s.case.current.label, "1A");
+  assert.deepEqual(s.case.nextHint, { tier: 1, price: 250000 });
+});
+
+test("bad key is refused", async () => {
+  const { env } = setup(-1000);
+  const s = await call(env, "GET", "/state", "bbbbbbbbbbbbbbbb");
+  assert.match(s.error, /does not accept/);
+});
+
+test("answers move the player on; chapter 2 stays locked on day 1", async () => {
+  const { env } = setup(-1000);
+  assert.deepEqual(await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "pharmacy" }), { correct: false });
+  const ok = await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: " super STORE " });
+  assert.equal(ok.correct, true);
+  assert.equal(ok.line, "Correct line");
+  const s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.equal(s.case.current.label, "1B");
+  assert.equal(s.case.story, "Correct line");
+  await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "personal computer" });
+  const s2 = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.equal(s2.case.current.locked, true);
+  assert.equal(s2.case.current.note, undefined);
+  assert.match((await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "spy camera" })).error, /not open/);
+});
+
+test("sixth answer in a minute starts a 1 minute wait", async () => {
+  const { env } = setup(-1000);
+  for (let i = 0; i < 5; i++) assert.equal((await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "x" + i })).correct, false);
+  const w = await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "super store" });
+  assert.equal(w.wait, true);
+  assert.ok(w.waitUntil > Date.now() + 50000);
+  assert.ok((await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).case.waitUntil > 0);
+});
+
+test("full case: finish puts the player on the board", async () => {
+  const { env } = setup(-DAY - 1000);
+  for (const a of ["super store", "personal computer", "spy camera"]) assert.equal((await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: a })).correct, true);
+  const s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.equal(s.case.place, 1);
+  assert.equal(s.case.outro, "Case closed, Alex.");
+  assert.equal(s.case.board[0].name, "Alex");
+});
+
+test("owner key: only the owner can save it, then paid hints open in sequence", async () => {
+  const { env } = setup(-1000);
+  assert.match((await call(env, "POST", "/owner", "aaaaaaaaaaaaaaaa", { key: "oooooooooooooooo" })).error, /Only the game owner/);
+  assert.equal((await call(env, "POST", "/owner", "oooooooooooooooo", { key: "aaaaaaaaaaaaaaaa" })).error, "This key is not from the owner account.");
+  assert.deepEqual(await call(env, "POST", "/owner", "oooooooooooooooo", { key: "oooooooooooooooo" }), { ok: true });
+  await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa"); // makes the player row
+  const t = Math.floor(Date.now() / 1000);
+  const ev = (id, amt, msg) => ({ id, timestamp: t, event: `You were sent $${amt} from <a href="https://www.torn.com/profiles.php?XID=123">Alex</a>${msg ? " with the message: " + msg : "."}` });
+  EVENTS = [ev("e1", "500,000", "minigame hint"), ev("e2", "250,000", "Minigame Hint"), ev("e3", "500,000", "minigame hint"), ev("e4", "250,000", "thanks")];
+  const r = await poll(env, Date.now(), fakeTorn);
+  assert.deepEqual(r.payments, ["amount does not match hint 1", "hint 1 step 0", "hint 2 step 0"]);
+  const again = await poll(env, Date.now(), fakeTorn);
+  assert.deepEqual(again.payments, []);
+  const s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.deepEqual(s.case.hints.map((h) => h.text), ["n1", "p1"]);
+  assert.deepEqual(s.case.nextHint, { tier: 3, price: 1000000 });
+  EVENTS = [];
+});
+
+test("a hint goes to the step the player was on when paying, also after a later answer", async () => {
+  const { env } = setup(-1000);
+  await call(env, "POST", "/owner", "oooooooooooooooo", { key: "oooooooooooooooo" });
+  const paid = Math.floor(Date.now() / 1000) - 1;
+  await new Promise((r) => setTimeout(r, 1100));
+  await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "super store" }); // moves to step 1 after paying
+  EVENTS = [{ id: "p1", timestamp: paid, event: 'You were sent $250,000 from <a href="https://www.torn.com/profiles.php?XID=123">Alex</a> with the message: minigame hint' }];
+  const r = await poll(env, Date.now(), fakeTorn);
+  assert.deepEqual(r.payments, ["hint 1 step 0"]);
+  assert.deepEqual((await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).case.nextHint, { tier: 1, price: 250000 });
+  EVENTS = [];
+});
+
+test("closed case shows the solution", async () => {
+  const { env } = setup(-7 * DAY);
+  const s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.equal(s.case.status, "closed");
+  assert.deepEqual(s.case.solution.map((x) => x.answer), ["Super Store", "Personal Computer", "Spy Camera"]);
+});
