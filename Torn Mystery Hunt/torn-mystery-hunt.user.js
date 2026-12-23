@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.33
+// @version      1.0.34
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.33';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.34';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -214,7 +214,6 @@
 #tmh .tmh-seg{display:flex;gap:3px;background:#111;padding:3px;border-radius:9px}
 #tmh .tmh-seg i{flex:1;height:10px;border-radius:5px;background:#3a3a3a}
 #tmh .tmh-seg i.d{background:#8dc63f}
-#tmh .tmh-seg i.n{background:#d7e24a}
 #tmh .tmh-price{color:#8dc63f;font-weight:bold}
 #tmh .tmh-htx{font-style:italic}
 #tmh .tmh-hl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:5px 0;border-bottom:1px solid rgba(128,128,128,.25)}
@@ -254,16 +253,14 @@
 #tmh .tmh-row{display:flex;align-items:center;gap:10px;padding:6px 10px;border-bottom:1px solid #222;min-height:34px}
 #tmh .tmh-row.ch{cursor:pointer;background:rgba(0,0,0,.12)}
 #tmh .tmh-row.st{padding-left:24px}
-#tmh .tmh-row.now{background:rgba(215,226,74,.08)}
+#tmh .tmh-row.now{background:rgba(255,255,255,.04)}
 #tmh .tmh-row.off{color:#888}
 #tmh .tmh-sq{flex:none;width:26px;height:26px;border-radius:3px;background:#1c1c1c;display:grid;place-items:center;color:#777}
 #tmh .tmh-sq.d{color:#8dc63f}
-#tmh .tmh-sq.n{color:#d7e24a}
 #tmh .tmh-rn{flex:1;min-width:0}
 #tmh .tmh-rs{font-size:11px;color:#999}
 #tmh .tmh-dot{flex:none;width:12px;height:12px;border-radius:50%;background:#444}
 #tmh .tmh-dot.d{background:#8dc63f}
-#tmh .tmh-dot.n{background:#d7e24a}
 #tmh .tmh-tale{padding:6px 10px 8px 60px;border-bottom:1px solid #222}
 @media (max-width:600px){#tmh .tmh-cl{grid-template-columns:32px 1fr minmax(40px,auto)}#tmh .tmh-cl .tmh-seg{grid-column:2/4;grid-row:2}}
 @media (max-width:600px){#tmh .tmh-top{flex-direction:column;align-items:center}}

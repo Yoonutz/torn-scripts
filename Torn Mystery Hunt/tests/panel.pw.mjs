@@ -89,6 +89,8 @@ async function common(page, name) {
   check(Math.abs(r[0] - r[1]) < 1.5 && Math.abs(r[2] - r[3]) < 1.5, 'right edges: history/buy ' + r[0] + '/' + r[1] + ', case buy/count ' + r[2] + '/' + r[3]);
   await page.click('#tmh [data-act="hist"]');
   check(!(await page.textContent('#tmh')).includes('You bought the past case'), 'history does not fold');
+  const yel = await page.evaluate(() => [...document.querySelectorAll('#tmh *')].filter((e) => /215, 226, 74/.test(getComputedStyle(e).backgroundColor + getComputedStyle(e).color)).length);
+  check(yel === 0, 'yellow left in the game: ' + yel);
   const hh = await page.$$eval('#tmh .tmh-hrows .tmh-hl', (l) => l.map((x) => Math.round(x.getBoundingClientRect().height)));
   check(new Set(hh).size === 1, 'hint rows not the same height: ' + hh.join(','));
   await page.click('#tmh [data-act="ch"][data-v="1"]');
