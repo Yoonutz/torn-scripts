@@ -18,9 +18,10 @@ leaderboard.
 | Chapters | 5 chapters, 1 opens each day at 00:00 TCT. Each chapter has 2 steps (A and B). Open chapters stay open until the case closes. |
 | Clues | Only on public Torn pages that you open yourself. |
 | Answers | Unlimited. More than 5 answers in 1 minute: wait 1 minute. |
-| Hints | 3 for each step: Hint 1 costs 1x Xanax (a small push), Hint 2 costs 2x Xanax (the Torn page), Hint 3 costs 3x Xanax (the answer). Send Xanax to [KamiRen](https://www.torn.com/profiles.php?XID=2805199) with the message `mystery hunt minigame` (not case sensitive): 1 Xanax = 1 hint credit, approximately 5 minutes later. Buy each hint with the Buy button. Credit that you do not spend stays for later steps. Without a message, the transaction is a gift. |
+| Credits | Purchase credits with Xanax: 1 Xanax = 1 credit. Xanax sent to [KamiRen](https://www.torn.com/profiles.php?XID=2805199) with the message `mystery hunt minigame` (not case sensitive) counts as a credit purchase, approximately 5 minutes later. Xanax sent without the message counts as a donation. Credits that you do not spend stay for later. |
+| Hints | 3 for each step: Hint 1 costs 1 credit (a small push), Hint 2 costs 2 credits (the Torn page), Hint 3 costs 3 credits (the answer). Buy each hint with the Buy button. |
 | Leaderboard | By finish time. The solution shows when the case closes. |
-| Past cases | Send 3x Xanax to KamiRen with the message `minigame case N` to replay case N: all chapters open, no end, hints stay paid, not on the leaderboard. |
+| Past cases | Buy a past case for 3 credits with its Buy button: all chapters open, no end, hints stay paid, not on the leaderboard. |
 
 ## Install
 

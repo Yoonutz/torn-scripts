@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.25
+// @version      1.0.26
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.25';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.26';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -35,8 +35,10 @@
   let replay = ''; // the case on screen: '' = the weekly case, 'demo', or an unlocked closed case
   const chOpen = {}; // chapter rows the player opened (true) or closed (false)
   const readOpen = {}; // solved steps whose story part is open
+  let copyMsg = ''; // 'Copied.' after the Copy message button
+  let caseMsg = ''; // the result of a past case purchase
   let picked = false; // true after the first /state: then the page asks for the case on screen
-  let devMsg = ''; // id of a closed case the player replays (after a 3x Xanax unlock)
+  let devMsg = ''; // id of a closed case the player replays (after a 3-credit purchase)
 
   const store = {
     get(k, d) {
@@ -213,7 +215,7 @@
 #tmh .tmh-hls{margin-bottom:6px}
 #tmh .tmh-hend{margin-left:auto;text-align:right}
 #tmh .tmh-hls{display:grid;grid-auto-rows:1fr}
-#tmh .tmh-cl{display:grid;grid-template-columns:32px minmax(0,190px) 1fr 40px;align-items:center;gap:4px 12px;padding:8px 10px;border-bottom:1px solid #222;cursor:pointer}
+#tmh .tmh-cl{display:grid;grid-template-columns:32px minmax(0,190px) 1fr minmax(40px,auto);align-items:center;gap:4px 12px;padding:8px 10px;border-bottom:1px solid #222;cursor:pointer}
 #tmh .tmh-cl:last-child{border-bottom:0}
 #tmh .tmh-cl.cur{background:rgba(255,255,255,.05);cursor:default}
 #tmh .tmh-cl.off{cursor:default}
@@ -238,7 +240,7 @@
 #tmh .tmh-dot.d{background:#8dc63f}
 #tmh .tmh-dot.n{background:#d7e24a}
 #tmh .tmh-tale{padding:6px 10px 8px 60px;border-bottom:1px solid #222}
-@media (max-width:600px){#tmh .tmh-cl{grid-template-columns:32px 1fr 40px}#tmh .tmh-cl .tmh-seg{grid-column:2/4;grid-row:2}}
+@media (max-width:600px){#tmh .tmh-cl{grid-template-columns:32px 1fr minmax(40px,auto)}#tmh .tmh-cl .tmh-seg{grid-column:2/4;grid-row:2}}
 @media (max-width:600px){#tmh .tmh-top{flex-direction:column;align-items:center}}
 `;
 
@@ -345,7 +347,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     const a = [];
     const short = (t) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
     if (S.demo) a.push({ id: 'demo', title: S.demo.title, sub: 'Demo · free hints', x: S.demo });
-    (S.past || []).forEach((p) => a.push({ id: p.id, no: p.no, title: p.title, sub: p.unlocked ? 'Past' : `Past · ${S.unlockXanax || 3}x Xanax, message: minigame case ${p.no}`, lock: !p.unlocked, x: p }));
+    (S.past || []).forEach((p) => a.push({ id: p.id, no: p.no, title: p.title, sub: p.unlocked ? 'Past' : `Past · ${cr(S.unlockXanax || 3)}`, lock: !p.unlocked, x: p }));
     if (S.live) a.push({ id: '', title: S.live.title, sub: S.live.status === 'open' ? 'This week · closes ' + day(S.live.closes) : 'Closed', x: S.live });
     if (S.next) a.push({ id: null, pic: S.next.id, title: S.next.title, sub: 'Opens ' + short(S.next.start), lock: true, soon: S.next.start });
     return a;
@@ -412,7 +414,10 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     (c.hints || []).forEach((x) => (got[x.tier] = x.text));
     return { got, next: c.nextHint ? c.nextHint.tier : 0, bal: (S && S.balance) || 0, free: !!c.demo };
   }
-  const xanaxLine = () => `<div class="mut" style="margin-top:8px">To get hint credit, send Xanax to ${who()} with the message <b>mystery hunt minigame</b>. 1 Xanax = 1 hint credit. Xanax without the message is considered a gift and will be greatly appreciated.</div>`;
+  // The one place that tells how to buy credits (hints and past cases are paid with credits).
+  const COPY_TEXT = 'mystery hunt minigame';
+  const creditLine = () => `<div class="mut tmh-cred"><div>Purchase credits with Xanax. 1 Xanax = 1 credit.</div><div>Xanax sent to ${who()} with the message <b>"${COPY_TEXT}"</b> counts as a credit purchase. Xanax sent without the message counts as a donation and is greatly appreciated.</div><div class="row" style="margin-top:6px"><button class="go" data-act="copy">Copy message</button>${copyMsg ? `<span class="ok">${copyMsg}</span>` : ''}</div></div>`;
+  const cr = (n) => n + (n === 1 ? ' credit' : ' credits');
   const blackBox = (title, inner, right, cls) => `<div class="tmh-box ${cls || ''}"><div class="title-black top-round tmh-tb"><span>${title}</span>${right ? `<span class="tmh-tbr">${right}</span>` : ''}</div><div class="cont bottom-round cont-gray tmh-in">${inner}</div></div>`;
   // Hints: one row for each hint, as the rows of the Missions rewards list.
   function hintRow(c) {
@@ -422,22 +427,21 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       if (t in h.got) end = `<span class="tmh-htx">${linked(h.got[t])}</span>`;
       else if (t === h.next) end = `<button class="go" data-act="buy"${(!h.free && h.bal < t) || busy ? ' disabled' : ''}>${h.free ? 'Open' : 'Buy'}</button>`;
       else end = '<span class="mut">🔒</span>';
-      return `<div class="tmh-hl"><b>Hint ${t}</b><span class="tmh-price">${h.free ? 'Free' : t + 'x Xanax'}</span><span class="tmh-hend">${end}</span></div>`;
+      return `<div class="tmh-hl"><b>Hint ${t}</b><span class="tmh-price">${h.free ? 'Free' : cr(t)}</span><span class="tmh-hend">${end}</span></div>`;
     }).join('');
-    const bal = `<div class="tmh-hl"><b>Balance</b><span class="tmh-price">${h.bal}x Xanax</span></div>`;
-    return blackBox('Hints', `<div class="tmh-hls">${bal}${rows}</div>` + xanaxLine());
+    const bal = `<div class="tmh-hl"><b>Balance</b><span class="tmh-price">${cr(h.bal)}</span></div>`;
+    return blackBox('Hints', `<div class="tmh-hls">${bal}${rows}</div>` + creditLine());
   }
   // All cases in one list (as the Missions list rows): icon, title, state, a 10-segment bar, steps solved.
-  function caseList(items, onScreen) {
+  function caseList(items, onScreen, withCredits) {
     const row = (it) => {
       const x = it.x || {};
       const cur = it.id === onScreen;
       const go = !cur && !it.lock && it.id !== null;
-      return `<div class="tmh-cl${cur ? ' cur' : ''}${it.lock ? ' off' : ''}"${go ? ` data-act="play" data-v="${esc(it.id)}"` : ''}><span class="tmh-ci"${PICS[x.id || it.pic] ? ` style="background-image:url(${PICS[x.id || it.pic]})"` : ''}>${PICS[x.id || it.pic] ? (it.lock ? '<i>🔒</i>' : '') : it.lock ? '🔒' : '🔍'}</span><div class="tmh-cn"><b>${esc(it.title)}</b><div class="tmh-cs">${esc(it.sub)}</div></div><div class="tmh-seg">${segs(x.step || 0, x.total || 10, cur && !x.doneAt ? x.step || 0 : -1)}</div><span class="tmh-cc">${x.step || 0}/${x.total || 10}</span></div>`;
+      return `<div class="tmh-cl${cur ? ' cur' : ''}${it.lock ? ' off' : ''}"${go ? ` data-act="play" data-v="${esc(it.id)}"` : ''}><span class="tmh-ci"${PICS[x.id || it.pic] ? ` style="background-image:url(${PICS[x.id || it.pic]})"` : ''}>${PICS[x.id || it.pic] ? (it.lock ? '<i>🔒</i>' : '') : it.lock ? '🔒' : '🔍'}</span><div class="tmh-cn"><b>${esc(it.title)}</b><div class="tmh-cs">${esc(it.sub)}</div></div><div class="tmh-seg">${segs(x.step || 0, x.total || 10, cur && !x.doneAt ? x.step || 0 : -1)}</div>${it.lock && it.id ? `<span class="tmh-cc"><button class="go" data-act="unlock" data-v="${esc(it.id)}"${busy || (S.balance || 0) < (S.unlockXanax || 3) ? ' disabled' : ''}>Buy</button></span>` : `<span class="tmh-cc">${x.step || 0}/${x.total || 10}</span>`}</div>`;
     };
-    const locked = (S.past || []).filter((p) => !p.unlocked);
-    const unlock = locked.length ? `<div class="mut" style="margin-top:8px">To unlock a past case, send ${S.unlockXanax || 3}x Xanax to ${who()} with the message on the case. ${S.unlockXanax || 3} Xanax = 1 past case. Xanax without the message is considered a gift and will be greatly appreciated.</div>` : '';
-    return `<div class="tmh-lst">${items.map(row).join('')}</div>${unlock ? `<div style="margin-top:18px">${unlock}</div>` : ''}`;
+    const msg = caseMsg ? `<div style="margin-top:8px">${caseMsg}</div>` : '';
+    return `<div class="tmh-lst">${items.map(row).join('')}</div>${msg}${withCredits ? `<div style="margin-top:18px">${creditLine()}</div>` : ''}`;
   }
   // Chapters (as the Missions step list): each chapter is one row, its steps are under it.
   // A solved step has a Read button: it shows the story part of that step.
@@ -480,14 +484,15 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     const info = (c.status === 'open' && !c.doneAt) || c.status === 'demo' ? '' : `<div class="mut" style="margin-bottom:6px">${timeLine(c)}</div>`;
     let h = blackBox(esc(c.title), `<div class="tmh-top">${ring(c, 120)}<div class="tmh-main">${info}${storyBox(c)}<hr class="tmh-hr">${stepBox(c)}</div></div>`, barLine(c), 'tmh-panel');
     h += blackBox('Chapters', chapterList(c));
-    if (playing(c) && c.current && !c.current.locked) h += hintRow(c);
+    const hints = playing(c) && c.current && !c.current.locked;
+    if (hints) h += hintRow(c);
     if (!c.demo && c.board) h += boardBox(c);
-    if (items.length) h += blackBox('Cases', caseList(items, replay));
+    if (items.length) h += blackBox('Cases', caseList(items, replay, !hints));
     return h;
   }
   function gameView() {
     const c = S.case;
-    if (!c) return infoMsg(S.next ? `No open case. Next case: <b>${esc(S.next.title)}</b>, ${day(S.next.start)}.` : 'No open case.') + blackBox('Cases', caseList(caseItems(), undefined));
+    if (!c) return infoMsg(S.next ? `No open case. Next case: <b>${esc(S.next.title)}</b>, ${day(S.next.start)}.` : 'No open case.') + blackBox('Cases', caseList(caseItems(), undefined, true));
     return pcView(c);
   }
 
@@ -647,6 +652,22 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       if (location.hash === HASH) history.pushState(null, '', location.pathname + location.search);
       return toggle(false);
     }
+    if (what === 'copy') {
+      try {
+        await navigator.clipboard.writeText(COPY_TEXT);
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = COPY_TEXT;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      copyMsg = 'Copied.';
+      render();
+      setTimeout(() => ((copyMsg = ''), render()), 2000);
+      return;
+    }
     if (what === 'ch' || what === 'read') {
       const o = what === 'ch' ? chOpen : readOpen;
       const k = Number(val);
@@ -700,6 +721,13 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
         busy = false;
         if (r.state && !r.state.error) return show(r.state); // the server sends the new state with the answer
         return refresh();
+      } else if (what === 'unlock') {
+        const r = await http('POST', '/unlock', { case: val });
+        caseMsg = r.error ? `<span class="bad">${esc(r.error)}</span>` : '';
+        if (!r.error) {
+          busy = false;
+          return act('play', val); // open the bought case at once
+        }
       } else if (what === 'buy') {
         const r = await http('POST', '/hint', { case: replay });
         if (r.error) flash = `<span class="bad">${esc(r.error)}</span>`;

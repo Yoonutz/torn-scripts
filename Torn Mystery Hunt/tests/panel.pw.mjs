@@ -42,6 +42,7 @@ async function open(width, state, gm) {
     urls.push(method + ' ' + url + ' ' + (data || ''));
     if (url.endsWith('/answer')) return JSON.stringify(JSON.parse(data).answer.toLowerCase() === 'spy camera' ? { correct: true } : { correct: false });
     if (url.endsWith('/hint')) return JSON.stringify({ tier: 2 });
+    if (url.endsWith('/unlock')) return JSON.stringify({ ok: true, balance: 1 });
     return JSON.stringify(state);
   });
   await page.route('https://www.torn.com/x.php', (r) => r.fulfill({ contentType: 'text/html', body: PAGE }));
@@ -73,7 +74,7 @@ async function common(page, name) {
   const t = await page.textContent('#tmh');
   check(t.includes('Previous story (2)') && t.includes('Chapter two story.') && t.includes('Chapter 2: The Tool · The lens'), 'story or step head');
   check(/Time left: 4d 23h 59m \d+s/.test(t), 'time left');
-  check((await page.locator('#tmh .tmh-hl').count()) === 4 && t.includes('Balance4x Xanax') && t.includes('A lens is part of a camera.') && t.includes('mystery hunt minigame'), 'hint cards');
+  check((await page.locator('#tmh .tmh-hl').count()) === 4 && t.includes('Balance4 credits') && t.includes('Hint 22 credits') && t.includes('A lens is part of a camera.') && t.includes('mystery hunt minigame'), 'hint cards');
   check(t.includes('Chapter 1: The Shelf') && t.includes('2/2 steps') && t.includes('Chapter 2: The Tool') && t.includes('Current step') && !t.includes('The receipt') && !t.includes('Progress'), 'chapter list');
   const hh = await page.$$eval('#tmh .tmh-hl', (l) => l.map((x) => Math.round(x.getBoundingClientRect().height)));
   check(new Set(hh).size === 1, 'hint rows not the same height: ' + hh.join(','));
@@ -87,7 +88,13 @@ async function common(page, name) {
   const tiles = await page.$$eval('#tmh .tmh-cl .tmh-cn b', (l) => l.map((x) => x.textContent));
   check(tiles.join('|') === 'The Silent Watcher|Old One|Old Two|' + base.live.title + '|The Bitter Gift', 'case list: ' + tiles.join('|'));
   check((await page.locator('#tmh .tmh-cl.cur').count()) === 1 && t.includes('This week · closes'), 'case on screen in the list');
-  check(t.includes('minigame case 1') && t.includes('send 3x Xanax to') && t.includes('with the message on the case') && t.includes('3 Xanax = 1 past case') && !t.includes('Case 1'), 'unlock text');
+  check(t.includes('Past · 3 credits') && !t.includes('minigame case') && !t.includes('Case 1') && (t.match(/Purchase credits with Xanax/g) || []).length === 1 && !/\dx Xanax/.test(t), 'credits text: one message, no Xanax prices');
+  await page.click('#tmh [data-act="unlock"][data-v="c001"]');
+  await page.waitForTimeout(200);
+  check(urls.some((u) => u.startsWith('POST') && u.includes('/unlock')) && urls.some((u) => u.includes('/state?case=c001')), 'Buy past case: ' + urls.slice(-3).join(' | '));
+  await page.click('#tmh [data-act="copy"]');
+  await page.waitForTimeout(100);
+  check((await page.textContent('#tmh')).includes('Copied.'), 'Copy message');
   await page.click('#tmh [data-act="buy"]');
   await page.waitForTimeout(200);
   check(urls.some((u) => u.startsWith('POST') && u.includes('/hint')), 'Buy did not call /hint');
@@ -125,7 +132,7 @@ for (const w of [1280, 390]) {
   await page.waitForTimeout(200);
   const t = await page.textContent('#tmh');
   check(urls.some((u) => u.includes('/state?case=demo')), 'resume demo');
-  check(t.includes('Demo case') && t.includes('Free') && !t.includes('Leaderboard') && t.includes('mystery hunt minigame') && t.includes('Balance4x Xanax'), 'demo text @' + w);
+  check(t.includes('Demo case') && t.includes('Free') && !t.includes('Leaderboard') && t.includes('mystery hunt minigame') && t.includes('Balance4 credits'), 'demo text @' + w);
   if (w === 1280) check(await page.evaluate(() => { const b = document.querySelector('#tmh [data-act="buy"]'); return b && !b.disabled && b.textContent === 'Open'; }), 'demo Open button');
   await common(page, 'demo-' + w);
   await browser.close();
