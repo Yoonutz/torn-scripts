@@ -5,11 +5,11 @@
 //   POST /answer   { answer }          same auth; checks one answer (more than 5 a minute -> 1 minute wait)
 //   POST /owner    { key }             owner only: saves the Limited key that reads hint payments
 //   POST /dev      { act, case }       owner only: developer tools (free hint, solve step, unlock all, reset)
-//   ?case=<id> on /state and /answer: replay a closed case the player unlocked ($2m, "minigame case N")
+//   ?case=<id> on /state and /answer: replay a closed case the player unlocked (3x Xanax, "minigame case N")
 //   POST /hint     { case }            spends the Xanax hint balance on the next hint of the current step
 // Cron: every 5 minutes, reads the owner's events: hint Xanax goes to the player's balance.
 // Player keys are never stored: only a SHA-256 hash, to skip a Torn lookup for one day.
-import { DAY, CASE_DAYS, PRICES, UNLOCK_PRICE, normalize, isCorrect, parseCash, parseItem, isHintText, HINT_ITEM, unlockNo, caseNo, flatSteps, caseClock, rateGate, fill, tale } from "./game.mjs";
+import { DAY, CASE_DAYS, PRICES, UNLOCK_PRICE, UNLOCK_XANAX, normalize, isCorrect, parseCash, parseItem, isHintText, HINT_ITEM, unlockNo, caseNo, flatSteps, caseClock, rateGate, fill, tale } from "./game.mjs";
 
 const TORN = "https://api.torn.com/v2";
 const CORS = {
@@ -198,6 +198,7 @@ export async function state(env, me, now, want = "") {
     next: next ? { title: next.data.title, start: next.start } : null,
     case: null,
     unlockPrice: UNLOCK_PRICE,
+    unlockXanax: UNLOCK_XANAX,
     balance: await balanceOf(env, me.id),
     dev: devOn ? DEV : undefined,
     devs: isOwner ? await devList(env) : undefined,
@@ -303,12 +304,14 @@ export async function poll(env, now, fetcher = fetch) {
   const done = [];
   for (const ev of events) {
     last = Math.max(last, ev.timestamp || 0);
-    // Hints: only Xanax with the text "mystery hunt minigame". Replays: $2m with the text "minigame case N".
+    // Hints: Xanax with the text "mystery hunt minigame". Replays: 3x Xanax (or $2m from old scripts) with the text "minigame case N".
     const it = parseItem(ev.event);
-    const xan = it && it.item === HINT_ITEM && isHintText(it.message) ? { amount: it.qty, from: it.from } : null;
-    const money = xan ? null : parseCash(ev.event);
-    const no = money ? unlockNo(money.message) : 0;
-    const cash = xan || (no ? money : null);
+    const isX = it && it.item === HINT_ITEM;
+    const xan = isX && isHintText(it.message) ? { amount: it.qty, from: it.from } : null;
+    const money = it ? null : parseCash(ev.event);
+    const pay = xan ? null : isX ? { amount: it.qty, from: it.from, message: it.message, need: UNLOCK_XANAX } : money ? { ...money, need: UNLOCK_PRICE } : null;
+    const no = pay ? unlockNo(pay.message) : 0;
+    const cash = xan || (no ? pay : null);
     if (!cash) continue;
     const seen = await env.DB.prepare("SELECT 1 FROM payments WHERE event_id = ?").bind(ev.id).first();
     if (seen) continue;
@@ -321,7 +324,7 @@ export async function poll(env, now, fetcher = fetch) {
       const all = (await env.DB.prepare("SELECT id, start FROM cases").all()).results || [];
       const r = all.find((x) => caseNo(x.id) === no);
       if (!r || caseClock(r.start, now).status !== "closed") result = "case " + no + " is not closed";
-      else if (cash.amount !== UNLOCK_PRICE) result = "amount does not match unlock";
+      else if (cash.amount !== cash.need) result = "amount does not match unlock";
       else {
         await env.DB.prepare("INSERT OR IGNORE INTO unlocks (case_id, player, at) VALUES (?, ?, ?)").bind(r.id, cash.from, ev.timestamp * 1000).run();
         result = "unlock " + r.id;
