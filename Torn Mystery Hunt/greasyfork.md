@@ -1,6 +1,6 @@
 <p><b>A detective minigame inside Torn.</b> A thief broke into <b>your</b> property. Each day a new clue sends you to a normal Torn page: a city shop, an item text. Type the answer, catch the thief and get on the leaderboard.</p>
 <center>
-<a href="https://raw.githubusercontent.com/Yoonutz/torn-scripts/main/Torn%20Mystery%20Hunt/preview.png"><img src="https://raw.githubusercontent.com/Yoonutz/torn-scripts/main/Torn%20Mystery%20Hunt/preview.png" alt="Mystery Hunt panel: three suspects to pick from" width="340"></a>
+<a href="https://raw.githubusercontent.com/Yoonutz/torn-scripts/main/Torn%20Mystery%20Hunt/preview.png"><img src="https://raw.githubusercontent.com/Yoonutz/torn-scripts/main/Torn%20Mystery%20Hunt/preview.png" alt="Mystery Hunt page: case, story, chapters, hints and leaderboard" width="340"></a>
 </center>
 <h2>How it plays</h2>
 <ul>

@@ -1,4 +1,4 @@
-# Torn Mystery Hunt
+# Torn Minigame - Mystery Hunt
 
 A detective minigame inside Torn. A thief broke into **your** property. Each day the panel gives a new clue
 that sends you to a normal Torn page (a city shop, an item text). Type the answer, catch the thief, get on the

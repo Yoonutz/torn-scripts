@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Torn Mystery Hunt
+// @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.1
+// @version      1.0.3
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -139,6 +139,18 @@
 #tmh .chs li:last-child{border-bottom:0}
 #tmh .tmh-tog{color:inherit;text-decoration:none;display:block}
 #tmh .tmh-chb{margin:6px 0 4px}
+#tmh .tmh-lbw{border-radius:5px;overflow:hidden;background:#333;box-shadow:0 1px 3px rgba(0,0,0,.5);color:#ddd}
+#tmh .tmh-lbh{background:linear-gradient(#555,#333);color:#fff;font-weight:bold;padding:0 10px;line-height:30px;border-bottom:1px solid #222}
+#tmh .tmh-lb{width:100%;border-collapse:collapse;font-size:12px}
+#tmh .tmh-lb th{background:linear-gradient(#535353,#333);color:#fff;font-weight:bold;text-align:left;padding:0 10px;line-height:27px;border-bottom:1px solid #222;border-right:1px solid #222}
+#tmh .tmh-lb td{color:#ddd;padding:0 10px;line-height:27px;border-bottom:1px solid #222;border-right:1px solid #222;background:#333}
+#tmh .tmh-lb th:last-child,#tmh .tmh-lb td:last-child{text-align:right;border-right:0;white-space:nowrap}
+#tmh .tmh-lb tr:last-child td{border-bottom:0}
+#tmh .tmh-lb th,#tmh .tmh-lb td:first-child{white-space:nowrap}
+#tmh .tmh-lb th:first-child{width:1%}
+#tmh .tmh-lb tr.me td{background:#3b4333}
+#tmh .tmh-lb tr.gap td,#tmh .tmh-lb .mut{color:#999}
+#tmh .tmh-lb a{color:#74c0fc;text-decoration:none;font-weight:bold}
 #tmh.pg .b{padding:12px 14px}
 #tmh .h{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#222;border-bottom:1px solid #444;font-weight:bold;color:#fff}
 #tmh .h span{flex:1;min-width:0}
@@ -209,22 +221,29 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     return `<div class="sec"><div class="lab">Hints</div><div class="mut">To open a hint, send Xanax to ${who} and write <code class="tmh-code">for minigame</code> in the message box of the send. Capital letters do not matter. Only Xanax with this message counts.</div><ul class="chs">${rows}</ul><div class="mut">A hint opens here approximately 5 minutes after the Xanax arrives. Hints open in sequence. If the quantity or the text is incorrect, no hint opens and there is no refund.</div></div>`;
   }
 
+  // Leaderboard in the look of Torn's "Racing Leaderboards": a title bar, then Position | Player | Finished.
+  // Places 1-5, then "...", the player's own place, "...", and the last place. Finish time in TCT only.
   function boardBox(c) {
     const b = c.board || [];
-    if (!b.length) return `<div class="sec"><div class="lab">Leaderboard</div><div class="mut">Nobody found the thief yet.</div></div>`;
-    const medal = ['🥇', '🥈', '🥉'];
-    // Places 1-3 with medals, 4-5 with numbers, then "...", the player's own place, "...", and the last place.
     const me = S && S.player ? String(S.player.id) : '';
+    const tct = (ms) => {
+      const d = new Date(ms);
+      const W = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return `${W[d.getUTCDay()]}, ${M[d.getUTCMonth()]} ${d.getUTCDate()}, ${two(d.getUTCHours())}:${two(d.getUTCMinutes())} TCT`;
+    };
+    const medal = ['🥇', '🥈', '🥉'];
     const mine = b.findIndex((x) => String(x.id) === me);
     const show = [...new Set([0, 1, 2, 3, 4, mine, b.length - 1])].filter((i) => i >= 0 && i < b.length).sort((x, y) => x - y);
     const row = (x, i) =>
-      `<li${String(x.id) === me ? ' class="ok"' : ''}>${medal[i] || '#' + (i + 1)} <a href="https://www.torn.com/profiles.php?XID=${x.id}" target="_blank" rel="noopener">${esc(x.name || x.id)}</a> <span class="mut">finished ${day(x.at)}, ${x.hints} hint${x.hints === 1 ? '' : 's'}${x.dev ? ' · developer test, only you see this row' : ''}</span></li>`;
+      `<tr${String(x.id) === me ? ' class="me"' : ''}><td>#${i + 1}${medal[i] ? ' ' + medal[i] : ''}</td><td><a href="https://www.torn.com/profiles.php?XID=${x.id}" target="_blank" rel="noopener">${esc(x.name || x.id)}</a>${x.dev ? ' <span class="mut">(developer test, only you see this row)</span>' : ''}</td><td>${tct(x.at)}</td></tr>`;
     let rows = '';
     show.forEach((i, k) => {
-      if (k && i > show[k - 1] + 1) rows += '<li class="mut">...</li>';
+      if (k && i > show[k - 1] + 1) rows += '<tr class="gap"><td>...</td><td></td><td></td></tr>';
       rows += row(b[i], i);
     });
-    return `<div class="sec"><div class="lab">Leaderboard</div><ul class="chs">${rows}</ul></div>`;
+    if (!b.length) rows = '<tr class="gap"><td colspan="3">Nobody found the thief yet.</td></tr>';
+    return `<div class="tmh-lbw"><div class="tmh-lbh">Leaderboard</div><table class="tmh-lb"><thead><tr><th>Position</th><th>Player</th><th>Finished</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
   // Closed cases: unlock with $2m and "minigame case N", then play them as a replay.
