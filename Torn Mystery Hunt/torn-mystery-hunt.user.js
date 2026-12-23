@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.5
+// @version      1.0.6
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -17,6 +17,8 @@
   'use strict';
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
+  // The installed version, as the script manager reads it from the header (the Greasy Fork version).
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.6';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -462,7 +464,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       if (S.case && S.case.status === 'closed' && S.next) b += `<div class="sec mut">Next case: <b>${esc(S.next.title)}</b>, ${day(S.next.start)}.</div>`;
       b += pastBox();
       if (err) b += `<div class="bad">${esc(err)}</div>`;
-      b += `<div class="mut">Key saved. <a href="#" data-act="newkey">Change key</a> · <a href="#" data-act="delkey">Remove key</a></div>`;
+      b += `<div class="mut">Key saved. <a href="#" data-act="newkey">Change key</a> · <a href="#" data-act="delkey">Remove key</a> · v${esc(VER)}</div>`;
     }
     p.innerHTML = `<div class="h">🔍 <span>Mystery Hunt${S && S.player ? ' · ' + esc(S.player.name) : ''}</span><button class="x" data-act="close" title="Close">✕</button></div><div class="b">${b}</div>`;
     if (p.classList.contains('pg')) tornLook(p);
