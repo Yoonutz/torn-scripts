@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.4
+// @version      1.0.5
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -29,6 +29,7 @@
   let flash = '';
   let removed = false;
   let ansFocus = false;
+  let devClear = false; // after a tester is added, the Player ID box is empty again
   let replay = '';
   let devMsg = ''; // id of a closed case the player replays (after a $2m unlock)
 
@@ -267,7 +268,12 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
   // Developer tools: the server sends this list only for the owner's key and checks each action again.
   function devBox() {
     const btns = S.dev.map((d) => `<button class="go" data-act="dev" data-v="${esc(d.act)}"${busy ? ' disabled' : ''}>${esc(d.label)}</button>`).join('');
-    return `<div class="sec"><div class="lab">Developer</div><div class="devrow">${btns}</div>${devMsg ? `<div class="mut" style="margin-top:4px">${devMsg}</div>` : ''}</div>`;
+    // Testers: the server sends this list only to the owner. A tester gets the developer tools, but not this list.
+    const devs = S.devs
+      ? `<div class="mut" style="margin-top:8px">Testers (only you see this list): ${S.devs.length ? S.devs.map((d) => `<a href="https://www.torn.com/profiles.php?XID=${d.id}" target="_blank" rel="noopener">${esc(d.name || 'Player')} [${d.id}]</a> <a href="#" data-act="deldev" data-v="${d.id}" title="Remove this tester">✕</a>`).join(' · ') : 'none'}</div>` +
+        `<div class="row" style="margin-top:6px"><input id="tmh-devid" maxlength="12" placeholder="Player ID" autocomplete="off"><button class="go" data-act="adddev"${busy ? ' disabled' : ''}>Add tester</button></div>`
+      : '';
+    return `<div class="sec"><div class="lab">Developer</div><div class="devrow">${btns}</div>${devs}${devMsg ? `<div class="mut" style="margin-top:4px">${devMsg}</div>` : ''}</div>`;
   }
   function devSwitch() {
     let sw = document.getElementById('tmh-devsw');
@@ -433,6 +439,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       p.addEventListener('click', onClick);
       p.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && e.target.id === 'tmh-ans') act('answer');
+        if (e.key === 'Enter' && e.target.id === 'tmh-devid') act('adddev');
       });
     }
     mount(p);
@@ -441,6 +448,9 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     // A refresh rebuilds the panel: keep the answer box focused, with its text and cursor.
     const had = typed && document.activeElement === typed;
     const sel = had ? [typed.selectionStart, typed.selectionEnd] : null;
+    const idBox = document.getElementById('tmh-devid');
+    const idKeep = idBox ? idBox.value : '';
+    const idHad = idBox && document.activeElement === idBox;
     let b = '';
     if (!store.get(KEY, '')) b = keyBox(err);
     else if (!S) b = err ? `<div class="bad">${esc(err)}</div><div class="sec mut" style="margin-top:6px"><a href="#" data-act="newkey">Change key</a> · <a href="#" data-act="delkey">Remove key</a></div>` : '<div class="mut">Loading the case...</div>';
@@ -457,6 +467,10 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     p.innerHTML = `<div class="h">🔍 <span>Mystery Hunt${S && S.player ? ' · ' + esc(S.player.name) : ''}</span><button class="x" data-act="close" title="Close">✕</button></div><div class="b">${b}</div>`;
     if (p.classList.contains('pg')) tornLook(p);
     devSwitch();
+    const d = document.getElementById('tmh-devid');
+    if (d && idKeep && !devClear) d.value = idKeep;
+    devClear = false;
+    if (d && idHad) d.focus({ preventScroll: true });
     const t = document.getElementById('tmh-ans');
     if (t && keep) t.value = keep;
     if (t && !t.disabled && (had || ansFocus)) {
@@ -534,8 +548,10 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
         const v = (document.getElementById('tmh-owner').value || '').trim();
         const r = await http('POST', '/owner', { key: v });
         err = r.error || '';
-      } else if (what === 'dev') {
-        const r = await http('POST', '/dev', { act: val, case: replay });
+      } else if (what === 'dev' || what === 'adddev' || what === 'deldev') {
+        const body = what === 'dev' ? { act: val, case: replay } : { act: what, player: what === 'adddev' ? (document.getElementById('tmh-devid').value || '').trim() : val };
+        const r = await http('POST', '/dev', body);
+        if (what === 'adddev' && !r.error) devClear = true;
         devMsg = r.error ? `<span class="bad">${esc(r.error)}</span>` : `<span class="ok">${esc(r.done || 'Done.')}</span>`;
         busy = false;
         return refresh();
