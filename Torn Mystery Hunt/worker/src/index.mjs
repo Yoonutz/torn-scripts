@@ -439,7 +439,12 @@ export default {
         const body = await req.json().catch(() => ({}));
         return json(await buyHint(env, me, body.case || "", now));
       }
-      if (req.method === "POST" && url.pathname === "/dev") return json(await dev(env, me, await req.json().catch(() => ({})), now));
+      if (req.method === "POST" && url.pathname === "/dev") {
+        // The answer carries the new state, so the panel needs no second request.
+        const body = await req.json().catch(() => ({}));
+        const r = await dev(env, me, body, now);
+        return json({ ...r, state: await state(env, me, Date.now(), body.case || "") });
+      }
       if (req.method === "POST" && url.pathname === "/owner") return ownerKey(env, me, await req.json().catch(() => ({})), fetcher);
       return fail(404, "Not found.");
     } catch (e) {
