@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.21
+// @version      1.0.22
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.21';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.22';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -308,7 +308,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     sw.innerHTML = 'Developer mode: ' + (store.get('tmh.dev', false) ? '<b>ON</b>' : 'OFF');
   }
 
-  // ---- Game page (1.0.21): "Story first", the same layout on PC, phone and Torn PDA.
+  // ---- Game page (1.0.22): "Story first", the same layout on PC, phone and Torn PDA.
   // The look mixes three Torn pages: Missions (story panel, rewards row),
   // Crimes (picture tiles), Education (blue message, segment bars).
   const who = () => `<a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a>`;
@@ -383,7 +383,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     (c.hints || []).forEach((x) => (got[x.tier] = x.text));
     return { got, next: c.nextHint ? c.nextHint.tier : 0, bal: (S && S.balance) || 0, free: !!c.demo };
   }
-  const xanaxLine = () => `<div class="mut">Send Xanax to ${who()} with the message <code class="tmh-code">mystery hunt minigame</code>. 1 Xanax = 1 hint credit. Xanax without this message is a gift.</div>`;
+  const xanaxLine = () => `<div class="mut" style="margin-top:8px">To get hint credit, send Xanax to ${who()} with the message <b>mystery hunt minigame</b>. 1 Xanax = 1 hint credit. Xanax without this message: no credit (a gift).</div>`;
   const blackBox = (title, inner, right, cls) => `<div class="tmh-box ${cls || ''}"><div class="title-black top-round tmh-tb"><span>${title}</span>${right ? `<span class="tmh-tbr">${right}</span>` : ''}</div><div class="cont bottom-round cont-gray tmh-in">${inner}</div></div>`;
   // Hints: one row for each hint, as the rows of the Missions rewards list.
   function hintRow(c) {
@@ -395,7 +395,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       else end = '<span class="mut">🔒</span>';
       return `<div class="tmh-hl"><b>Hint ${t}</b><span class="tmh-price">${h.free ? 'Free' : t + 'x Xanax'}</span><span class="tmh-hend">${end}</span></div>`;
     }).join('');
-    return blackBox('Hints', rows + (h.free ? '' : xanaxLine()), h.free ? '' : `Balance: ${h.bal}x Xanax`);
+    return blackBox('Hints', rows + xanaxLine(), `Balance: ${h.bal}x Xanax`);
   }
   // Crimes-style tiles: one for each case except the one on screen.
   function caseTiles(items) {

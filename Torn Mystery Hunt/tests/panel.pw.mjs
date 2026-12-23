@@ -118,7 +118,7 @@ for (const w of [1280, 390]) {
   await page.waitForTimeout(200);
   const t = await page.textContent('#tmh');
   check(urls.some((u) => u.includes('/state?case=demo')), 'resume demo');
-  check(t.includes('Demo case') && t.includes('Free') && !t.includes('Leaderboard') && !t.includes('mystery hunt minigame'), 'demo text @' + w);
+  check(t.includes('Demo case') && t.includes('Free') && !t.includes('Leaderboard') && t.includes('mystery hunt minigame') && t.includes('Balance: 4x Xanax'), 'demo text @' + w);
   if (w === 1280) check(await page.evaluate(() => { const b = document.querySelector('#tmh [data-act="buy"]'); return b && !b.disabled && b.textContent === 'Open'; }), 'demo Open button');
   await common(page, 'demo-' + w);
   await browser.close();
