@@ -134,7 +134,7 @@ async function bought(env, caseId, pid, step) {
 // The winner board counts only finishes before the case closed: replays are not on it.
 async function board(env, caseId, closes) {
   const r = await env.DB.prepare(
-    "SELECT p.player AS id, pl.name AS name, p.done_at AS at, (SELECT COUNT(*) FROM hints h WHERE h.case_id = p.case_id AND h.player = p.player) AS hints FROM progress p LEFT JOIN players pl ON pl.id = p.player WHERE p.case_id = ? AND p.done_at IS NOT NULL AND p.done_at < ? AND NOT EXISTS (SELECT 1 FROM meta m WHERE m.k = 'dev:' || p.case_id || ':' || p.player) ORDER BY p.done_at ASC LIMIT 50",
+    "SELECT p.player AS id, pl.name AS name, p.done_at AS at, (SELECT COUNT(*) FROM hints h WHERE h.case_id = p.case_id AND h.player = p.player) AS hints FROM progress p LEFT JOIN players pl ON pl.id = p.player WHERE p.case_id = ? AND p.done_at IS NOT NULL AND p.done_at < ? AND NOT EXISTS (SELECT 1 FROM meta m WHERE m.k = 'dev:' || p.case_id || ':' || p.player) ORDER BY p.done_at ASC",
   )
     .bind(caseId, closes)
     .all();
