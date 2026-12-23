@@ -97,14 +97,12 @@ export function unlockNo(message) {
   return m ? Number(m[1]) : 0;
 }
 
-// The story so far: the intro, then one paragraph for each solved chapter, then the outro when the case is solved.
+// The story so far: the intro, then one paragraph for each solved step, then the outro when the case is solved.
 export function tale(data, step, done, slots) {
   const out = [];
   if (data.intro) out.push(fill(data.intro, slots));
-  let end = 0;
-  (data.chapters || []).forEach((ch) => {
-    end += (ch.steps || []).length;
-    if ((done || step >= end) && ch.tale) out.push(fill(ch.tale, slots));
+  flatSteps(data).forEach((s) => {
+    if ((done || s.index < step) && s.step.tale) out.push(fill(s.step.tale, slots));
   });
   if (done && data.outro) out.push(fill(data.outro, slots));
   return out;
