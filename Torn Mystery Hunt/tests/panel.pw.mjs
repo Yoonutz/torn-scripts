@@ -14,7 +14,7 @@ const base = {
   player: { id: 123, name: 'Alex' }, unlockPrice: 2000000, past: [{ id: 'c001', no: 1, title: 'Old One', start: 1, unlocked: false }, { id: 'c002', no: 2, title: 'Old Two', start: 1, unlocked: true }], owner: false, ownerReady: true, prices: [1, 2, 3], next: null,
   case: { id: 'c001', title: 'The Potato Camera', status: 'open', start: now - 3600e3, closes: now + 5 * 86400e3, nextOpen: now + 20 * 3600e3, total: 10, step: 2, waitUntil: 0,
     board: [{ id: 1, name: 'Sherlock', at: now - 600e3, hints: 0 }, { id: 2, name: 'Watson', at: now - 300e3, hints: 2 }],
-    intro: 'Alex, a thief broke in. Find the thief before the case closes.', story: 'Correct. But the thief gave the computer back the next day.',
+    intro: 'Alex, a thief broke in. Find the thief before the case closes.', story: 'Correct. But the thief gave the computer back the next day.', tale: ['Alex, a thief broke in.', 'Chapter one story.', 'Chapter two story.'],
     current: { label: '2A', chapter: 2, title: 'The Tool', locked: false, opensAt: now - 1, note: 'Your Night Owls saw a small lens near the door. Which item from the Super Store has a lens?' },
     hints: [{ tier: 1, text: 'A lens is part of a camera.' }], nextHint: { tier: 2, price: 2 } } };
 const reveal = JSON.parse(JSON.stringify(base));
@@ -60,6 +60,9 @@ await run(1280, base, 'step', async (page) => {
   const txt = await page.textContent('#tmh');
   check(txt.includes('A lens is part of a camera.') && txt.includes('Hint 3: 3x Xanax for the answer.'), 'hint lines missing');
   check(txt.includes('Time left:'), 'Time left line missing');
+  const pars = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-par')].map((e) => e.textContent));
+  check(pars.length === 4 && pars[1] === 'Chapter one story.' && pars[3].startsWith('Time left:'), 'story paragraphs: ' + JSON.stringify(pars));
+  check(!txt.includes('gave the computer back'), 'old step line shown with a tale');
   check(!txt.includes('$500k') && !txt.includes('minigame hint'), 'old cash hint text');
   check(txt.includes('Remove key'), 'Remove key link missing');
   check(txt.includes('send $2m to KamiRen with the text minigame case 1'), 'unlock text missing');

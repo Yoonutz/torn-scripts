@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.8
+// @version      1.0.9
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the winner board.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -135,6 +135,8 @@
 #tmh .lab{color:#9a9a9a;font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
 #tmh .note{background:#333;border-left:3px solid #c9a227;padding:7px 9px;border-radius:3px;color:#eee}
 #tmh .story{color:#bbb;font-style:italic}
+#tmh .tmh-par{display:block;margin:0 0 8px}
+#tmh .tmh-par:last-child{margin-bottom:0}
 #tmh .row{display:flex;gap:6px;flex-wrap:wrap}
 #tmh input{flex:1 1 150px;min-width:0;background:#1e1e1e;border:1px solid #555;color:#fff;padding:6px 7px;border-radius:3px;font:inherit}
 #tmh button.go{background:#4b6f2a;border:1px solid #5f8a36;color:#fff;padding:6px 12px;border-radius:3px;cursor:pointer;font:inherit;font-weight:bold}
@@ -271,15 +273,22 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       h += `<div class="sec"><div class="lab">Case closed: the solution</div><ol>${c.solution.map((s) => `<li>${esc(s.label)}: <b>${esc(s.answer)}</b></li>`).join('')}</ol></div>`;
       return h + boardBox(c);
     }
+    // The story grows: the intro, one paragraph for each solved chapter, the outro at the end.
+    const pars = (c.tale && c.tale.length ? c.tale : [[c.intro, c.story].filter(Boolean).join(' ')]).filter(Boolean);
+    const tale = (extra) => {
+      const all = pars.map((t) => `<span class="tmh-par">${esc(t)}</span>`);
+      if (extra) all.push(`<span class="tmh-par">${extra}</span>`);
+      return all.length ? `<div class="sec story">${all.join('')}</div>` : '';
+    };
     if (c.doneAt) {
-      h += `<div class="sec"><div class="note">${esc(c.outro || 'Case closed.')}</div><div class="ok" style="margin-top:6px">You found the thief${c.place ? ': place ' + c.place : ''}.</div></div>`;
+      h = tale() + h;
+      h += `<div class="sec"><div class="ok">You found the thief${c.place ? ': place ' + c.place : ''}.</div></div>`;
       return h + boardBox(c);
     }
     const cur = c.current;
     // Order: the story, the case (steps), the current step, hints, chapters, winner board.
-    const story = [c.intro, c.story].filter(Boolean).map(esc).join(' ');
     const time = c.status === 'open' ? `<b>Time left:</b> <b class="tmh-cd" data-t="${c.closes}">${clock(c.closes)}</b> (${day(c.closes)})` : '';
-    if (story || time) h = `<div class="sec story">${story}${story && time ? '<br>' : ''}${time}</div>` + h;
+    h = tale(time) + h;
     h += `<div class="sec"><div class="lab">Chapter ${cur.chapter}: ${esc(cur.title)} · Step ${esc(cur.label)}</div>`;
     if (cur.locked) return h + `<div class="note">This chapter opens ${day(cur.opensAt)}. In ${left(cur.opensAt)}.</div></div>` + chaptersBox(c) + boardBox(c);
     h += `<div class="note">${esc(cur.note)}</div>`;
