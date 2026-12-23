@@ -12,7 +12,7 @@ const SCRIPT = readFileSync(resolve(here, '../torn-mystery-hunt.user.js'), 'utf8
 const shots = process.argv.includes('--shots');
 const now = Date.now();
 const base = {
-  player: { id: 123, name: 'Alex' }, unlockPrice: 2000000, balance: 4, owner: false, ownerReady: true, prices: [1, 2, 3],
+  player: { id: 123, name: 'Alex' }, unlockPrice: 2000000, unlockXanax: 3, balance: 4, owner: false, ownerReady: true, prices: [1, 2, 3],
   past: [{ id: 'c001', no: 1, title: 'Old One', start: 1, unlocked: false }, { id: 'c009', no: 9, title: 'Old Two', start: 1, unlocked: true }],
   case: { id: 'c002', title: 'The Sleeping Guard', status: 'open', start: now - 3600e3, closes: now + 5 * 86400e3, total: 10, step: 2, waitUntil: 0,
     board: [{ id: 1, name: 'Sherlock', at: now - 600e3 }, { id: 2, name: 'Watson', at: now - 300e3 }],
@@ -80,7 +80,7 @@ async function common(page, name) {
   check(lb[0].join('|') === 'Position|Player|Finished' && lb[2][1] === 'Watson', 'leaderboard');
   const tiles = await page.$$eval('#tmh .tmh-tile .tmh-tt', (l) => l.map((x) => x.textContent));
   check(tiles.join('|') === 'The Silent Watcher|Old One|Old Two|The Bitter Gift', 'other case tiles: ' + tiles.join('|'));
-  check(t.includes('minigame case 1') && t.includes('with the text on the case') && !t.includes('Case 1'), 'unlock text');
+  check(t.includes('minigame case 1') && t.includes('send 3x Xanax to') && t.includes('with the message on the case') && !t.includes('Case 1'), 'unlock text');
   await page.click('#tmh [data-act="buy"]');
   await page.waitForTimeout(200);
   check(urls.some((u) => u.startsWith('POST') && u.includes('/hint')), 'Buy did not call /hint');

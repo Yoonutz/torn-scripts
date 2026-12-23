@@ -86,7 +86,9 @@ export function fill(text, slots) {
   return String(text || "").replace(/\{(name|property|faction|job)\}/g, (_, k) => (slots && slots[k] ? FORM[k](slots[k]) : FALLBACK[k]));
 }
 
-// Replays of closed cases: the player sends UNLOCK_PRICE with the text "minigame case N".
+// Replays of closed cases: the player sends UNLOCK_XANAX Xanax with the text "minigame case N".
+// UNLOCK_PRICE ($2m cash) stays valid only for players on script 1.0.14 or older, which still show "$2m".
+export const UNLOCK_XANAX = 3;
 export const UNLOCK_PRICE = 2000000;
 export function caseNo(id) {
   const m = /^c(\d+)$/.exec(String(id || ""));

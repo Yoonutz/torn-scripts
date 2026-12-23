@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.22
+// @version      1.0.23
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.22';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.23';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -34,7 +34,7 @@
   let devClear = false; // after a tester is added, the Player ID box is empty again
   let replay = ''; // the case on screen: '' = the weekly case, 'demo', or an unlocked closed case
   let picked = false; // true after the first /state: then the page asks for the case on screen
-  let devMsg = ''; // id of a closed case the player replays (after a $2m unlock)
+  let devMsg = ''; // id of a closed case the player replays (after a 3x Xanax unlock)
 
   const store = {
     get(k, d) {
@@ -211,6 +211,9 @@
 #tmh .tmh-hl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:5px 0;border-bottom:1px solid rgba(128,128,128,.25)}
 #tmh .tmh-hl:last-of-type{margin-bottom:6px}
 #tmh .tmh-hend{margin-left:auto;text-align:right}
+#tmh .tmh-hl{min-height:29px}
+#tmh .tmh-hl button.torn-btn{height:18px;line-height:16px;padding-top:0;padding-bottom:0;margin:0;vertical-align:middle}
+#tmh .tmh-hl .tmh-hend{display:flex;align-items:center;justify-content:flex-end}
 #tmh .tmh-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
 #tmh .tmh-tile{border-radius:5px;overflow:hidden;background:#1c1c1c;box-shadow:0 0 0 1px #000;color:#ddd}
 #tmh .tmh-img{position:relative;height:80px;display:grid;place-items:center;font-size:26px;background:linear-gradient(135deg,#2a2a2a,#161616)}
@@ -316,7 +319,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
   function caseItems() {
     const a = [];
     if (S.demo) a.push({ id: 'demo', name: 'Demo', title: S.demo.title, sub: 'Free hints', x: S.demo });
-    (S.past || []).forEach((p) => a.push({ id: p.id, no: p.no, name: 'Case ' + p.no, title: p.title, sub: p.unlocked ? 'Past case' : money(S.unlockPrice || 2000000), lock: !p.unlocked, x: p }));
+    (S.past || []).forEach((p) => a.push({ id: p.id, no: p.no, name: 'Case ' + p.no, title: p.title, sub: p.unlocked ? 'Past case' : (S.unlockXanax || 3) + 'x Xanax', lock: !p.unlocked, x: p }));
     if (S.live) a.push({ id: '', name: 'Case ' + S.live.no, title: S.live.title, sub: S.live.status === 'open' ? 'This week' : 'Closed', x: S.live });
     if (S.next) a.push({ id: null, name: 'Case ' + (((S.live && S.live.no) || 0) + 1), title: S.next.title, sub: new Date(S.next.start).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }), lock: true, soon: S.next.start });
     return a;
@@ -402,12 +405,12 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     const tile = (it) => {
       let act = '';
       if (it.soon) act = `<div class="mut">Opens: ${day(it.soon)}</div>`;
-      else if (it.lock) act = `<div class="mut">Text: <b>minigame case ${it.no}</b></div>`;
+      else if (it.lock) act = `<div class="mut">Message: <b>minigame case ${it.no}</b></div>`;
       else act = `<button class="go" data-act="play" data-v="${esc(it.id)}">${it.x && it.x.step ? 'Continue' : 'Play'}</button>`;
       const x = it.x || {};
       return `<div class="tmh-tile${it.lock ? ' off' : ''}"><div class="tmh-img">${it.lock ? '🔒' : '🔍'}<span class="tmh-badge">${esc(it.sub)}</span></div><div class="tmh-tbar">${segs(x.step || 0, x.total || 10, -1)}</div><div class="tmh-tt">${esc(it.title)}</div><div class="tmh-ta">${act}</div></div>`;
     };
-    const unlock = (S.past || []).length ? `<div class="mut" style="margin-top:8px">To unlock a past case, send <b>${money(S.unlockPrice || 2000000)}</b> to ${who()} with the text on the case. Incorrect amount or text: no unlock, no refund.</div>` : '';
+    const unlock = (S.past || []).length ? `<div class="mut" style="margin-top:8px">To unlock a past case, send ${S.unlockXanax || 3}x Xanax to ${who()} with the message on the case. Incorrect quantity or message: no unlock, no refund.</div>` : '';
     return `<div class="tmh-tiles">${items.map(tile).join('')}</div>${unlock}`;
   }
   // Education-style bar: one segment for each step, with the chapter names under it.

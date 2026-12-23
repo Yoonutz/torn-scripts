@@ -12,7 +12,7 @@
 <li><b>Hints:</b> Hint 1 costs 1x Xanax (a small push), Hint 2 costs 2x Xanax (the Torn page), Hint 3 costs 3x Xanax (the answer). Send Xanax to <a href="https://www.torn.com/profiles.php?XID=2805199">KamiRen</a> with the message <b>mystery hunt minigame</b> (not case sensitive): 1 Xanax = 1 hint credit, approximately 5 minutes later. Buy each hint with the Buy button. Credit that you do not spend stays for later steps. Without a message, the transaction is a gift.</li>
 <li><b>Demo case:</b> always open, all chapters open, free hints, no leaderboard.</li>
 <li><b>Leaderboard</b> by finish time. The solution shows when the case closes.</li>
-<li><b>Past cases:</b> send $2m to KamiRen with the text <b>minigame case N</b> to replay case N, with all chapters open. Replays are not on the leaderboard.</li>
+<li><b>Past cases:</b> send 3x Xanax to KamiRen with the message <b>minigame case N</b> to replay case N, with all chapters open. Replays are not on the leaderboard.</li>
 </ul>
 <h2>Start</h2>
 <ul>
