@@ -15,7 +15,8 @@ const base = {
   case: { id: 'c001', title: 'The Potato Camera', status: 'open', start: now - 3600e3, closes: now + 5 * 86400e3, nextOpen: now + 20 * 3600e3, total: 10, step: 2, waitUntil: 0,
     board: [{ id: 1, name: 'Sherlock', at: now - 600e3, hints: 0 }, { id: 2, name: 'Watson', at: now - 300e3, hints: 2 }],
     intro: 'Alex, a thief broke in. Find the thief before the case closes.', story: 'Correct. But the thief gave the computer back the next day.', tale: ['Alex, a thief broke in.', 'Chapter one story.', 'Chapter two story.'],
-    current: { label: '2A', chapter: 2, title: 'The Tool', locked: false, opensAt: now - 1, note: 'Your Night Owls saw a small lens near the door. Which item from the Super Store has a lens?' },
+    chapters: [{ title: 'The Shelf', steps: ['The receipt', 'The clerk'] }, { title: 'The Tool', steps: ['The lens'] }],
+    current: { label: '2A', sub: 'The lens', chapter: 2, title: 'The Tool', locked: false, opensAt: now - 1, note: 'Your Night Owls saw a small lens near the door. Which item from the Super Store has a lens?' },
     hints: [{ tier: 1, text: 'A lens is part of a camera.' }], nextHint: { tier: 2, price: 2 } } };
 const reveal = JSON.parse(JSON.stringify(base));
 Object.assign(reveal.case.current, { label: '5A', chapter: 5, title: 'The Reveal', note: 'Three suspects. Pick the one that matches all clues: the camera, the potato and the mask.', options: ['Vex', 'Mira', 'Dax'],
@@ -43,7 +44,7 @@ async function run(width, state, name, flow) {
   });
   await page.addScriptTag({ content: SCRIPT });
   await page.click('#nav-tmh a');
-  await page.waitForSelector('#tmh .note');
+  await page.waitForSelector(state.case.doneAt ? '#tmh .tmh-ch' : '#tmh .note');
   const sizes = await page.evaluate(() => [...document.querySelectorAll('#tmh, #tmh *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible').map((e) => e.className || e.tagName));
   check(sizes.length === 0, `${name}@${width}: horizontal overflow in ${sizes.join(',')}`);
   const box = await page.evaluate(() => { const r = document.getElementById('tmh').getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
@@ -61,18 +62,18 @@ await run(1280, base, 'step', async (page) => {
   check(txt.includes('A lens is part of a camera.') && txt.includes('Hint 3: 3x Xanax for the answer.'), 'hint lines missing');
   check(txt.includes('Time left:'), 'Time left line missing');
   const chs = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-ch')].map((l) => l.textContent.trim().slice(0, 40)));
-  check(chs[0].startsWith('▸ ✓ Chapter 1 · Solved') && chs[1].startsWith('▾ Chapter 2: The Tool') && chs.slice(2).every((x) => x === '▸ 🔒 Chapter ' + x.slice(13, 14) + ' · Locked'), 'chapters: ' + JSON.stringify(chs));
+  check(chs[0].startsWith('▸ ✓ Chapter 1: The Shelf') && chs[1].startsWith('▾ Chapter 2: The ToolThe lens') && chs.slice(2).every((x) => x === '▸ 🔒 Chapter ' + x.slice(13, 14) + ' · Locked'), 'chapters: ' + JSON.stringify(chs));
   check(!chs.some((x) => /opens|your time|in \d/.test(x)), 'locked chapter gives a time away');
   await page.click('#tmh .tmh-tog[data-v="1"]');
-  check((await page.textContent('#tmh .tmh-ch')).includes('Chapter one story.'), 'chapter 1 did not expand');
+  { const t1 = await page.textContent('#tmh .tmh-ch'); check(t1.includes('✓ The receipt') && t1.includes('Chapter one story.') && t1.includes('✓ The clerk') && !/\b1[AB]\b/.test(t1), 'chapter 1 expand: ' + t1); }
   await page.click('#tmh .tmh-tog[data-v="1"]');
   await page.click('#tmh .tmh-tog[data-v="2"]');
   check(!(await page.$('#tmh-ans')), 'chapter 2 did not collapse');
   await page.click('#tmh .tmh-tog[data-v="2"]');
   await page.click('#tmh .tmh-tog[data-v="3"]');
-  check((await page.textContent('#tmh')).includes('🔒 Step 3A · Locked'), 'locked chapter 3 did not expand');
+  check((await page.textContent('#tmh')).includes('🔒 Locked🔒 Locked'), 'locked chapter 3 did not expand');
   await page.click('#tmh .tmh-tog[data-v="3"]');
-  check(!(await page.textContent('#tmh')).includes('Step 3A'), 'locked chapter 3 did not collapse');
+  check(!(await page.textContent('#tmh')).includes('🔒 Locked🔒 Locked'), 'locked chapter 3 did not collapse');
   check(await page.evaluate(() => [...document.querySelectorAll('#tmh .note a')].some((x) => x.textContent === 'Super Store' && x.href === 'https://www.torn.com/city.php')), 'Super Store link missing');
   const lb = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tr')].map((r) => [...r.children].map((c) => c.textContent.trim())));
   check(lb[0].join('|') === 'Position|Player|Finished' && lb[2][0] === '#2 🥈' && lb[2][1] === 'Watson' && /^\w{3}, \w{3} \d+, \d\d:\d\d TCT$/.test(lb[2][2]) && !txt.includes(' hints'), 'leaderboard: ' + JSON.stringify(lb));
@@ -149,6 +150,14 @@ big.case.board = Array.from({ length: 20 }, (_, i) => ({ id: i === 11 ? 123 : 10
 await run(1280, big, 'board', async (page) => {
   const rows = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tbody tr')].map((r) => [...r.children].slice(0, 2).map((c) => c.textContent.trim()).join(' ').trim()));
   check(rows.join('|') === '#1 🥇 P1|#2 🥈 P2|#3 🥉 P3|#4 P4|#5 P5|...|#12 P12|...|#20 P20', 'board rows: ' + rows.join('|'));
+});
+const solved = JSON.parse(JSON.stringify(base));
+Object.assign(solved.case, { doneAt: now - 60e3, step: 10, current: null, chapters: [1, 2, 3, 4, 5].map((i) => ({ title: 'Title ' + i, steps: ['Sub ' + i + 'a', 'Sub ' + i + 'b'] })) });
+await run(1280, solved, 'solved', async (page) => {
+  const chs = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-ch')].map((l) => l.textContent.trim()));
+  check(chs.length === 5 && chs.every((x, k) => x === '▸ ✓ Chapter ' + (k + 1) + ': Title ' + (k + 1)), 'solved chapters: ' + JSON.stringify(chs));
+  await page.click('#tmh .tmh-tog[data-v="5"]');
+  check((await page.textContent('#tmh')).includes('✓ Sub 5b'), 'solved chapter 5 did not expand');
 });
 await run(1280, base, 'nodev', async (page) => check(!(await page.$('#tmh-devsw')), 'dev switch shows for a normal player'));
 if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }

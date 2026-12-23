@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.10
+// @version      1.0.11
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.10';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.11';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -308,47 +308,54 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     sw.innerHTML = 'Developer mode: ' + (store.get('tmh.dev', false) ? '<b>ON</b>' : 'OFF');
   }
 
-  // One "Chapters" card: a row for each chapter. Click a solved or open chapter to collapse or expand it.
-  // The open chapter holds the current step. Chapters not reached say only "Locked", so nothing gives the story away.
-  const flip = new Set(); // chapters the player expanded or collapsed: solved ones start collapsed, the open one expanded
+  // One "Chapters" card: a row for each chapter. Click a chapter to collapse or expand it.
+  // Chapters and steps show their story titles (from the server) once the player reaches them.
+  // Chapters and steps not reached say only "Locked", so nothing gives the story away.
+  const flip = new Set(); // chapters the player toggled: the open one starts expanded, all others collapsed
   function chaptersBox(c, step) {
-    const cur = c.current;
     const n = 5;
     const per = Math.max(1, Math.round(c.total / n));
-    const L = (i, j) => `${i}${String.fromCharCode(65 + j)}`; // step label: 1A, 1B, ...
+    const cur = c.doneAt ? { chapter: n + 1, label: '' } : c.current; // a solved case: all chapters solved
     const at = cur.label ? cur.label.charCodeAt(cur.label.length - 1) - 65 : 0; // place of the current step in its chapter
-    // Every chapter lists its steps, so the full structure shows at a glance. Steps not reached say only "Locked".
-    const sub = (i, from) => {
+    const chs = c.chapters || [];
+    const title = (i) => (chs[i - 1] && chs[i - 1].title) || (i === cur.chapter ? cur.title : '');
+    const subt = (i, j) => (chs[i - 1] && chs[i - 1].steps && chs[i - 1].steps[j]) || `${i}${String.fromCharCode(65 + j)}`;
+    const locked = (from) => {
       let h = '';
-      for (let j = from; j < per; j++) h += `<li class="off tmh-st">🔒 Step ${L(i, j)} · Locked</li>`;
+      for (let j = from; j < per; j++) h += '<li class="off tmh-st">🔒 Locked</li>';
       return h;
     };
     const rows = [];
     for (let i = 1; i <= n; i++) {
       const done = i < cur.chapter;
       const here = i === cur.chapter && !cur.locked;
+      const tog = (open, head) => `<a href="#" class="tmh-tog" data-act="ch" data-v="${i}">${open ? '▾' : '▸'} ${head}</a>`;
       if (!done && !here) {
         // Locked chapters start collapsed. A click shows their locked steps.
         const lo = flip.has(i);
-        rows.push(`<li class="off tmh-ch"><a href="#" class="tmh-tog" data-act="ch" data-v="${i}">${lo ? '▾' : '▸'} 🔒 Chapter ${i} · Locked</a>${lo ? `<ul class="chs tmh-sts">${sub(i, 0)}</ul>` : ''}</li>`);
+        rows.push(`<li class="off tmh-ch">${tog(lo, `🔒 Chapter ${i} · Locked`)}${lo ? `<ul class="chs tmh-sts">${locked(0)}</ul>` : ''}</li>`);
         continue;
       }
       const open = here !== flip.has(i);
-      const head = done ? `✓ Chapter ${i} · Solved` : `<b>Chapter ${i}: ${esc(cur.title)}</b>`;
+      const name = title(i) ? `: ${esc(title(i))}` : '';
+      const head = done ? `✓ Chapter ${i}${name}` : `<b>Chapter ${i}${name}</b>`;
       let body = '';
       if (open) {
+        let st = '';
         if (here) {
-          let st = '';
-          for (let j = 0; j < at; j++) st += `<li class="tmh-st">✓ Step ${L(i, j)} · Solved</li>`;
-          st += `<li class="tmh-st"><b>Step ${esc(cur.label)}</b><div class="tmh-chb">${step}</div></li>`;
-          body = `<ul class="chs tmh-sts">${st}${sub(i, at + 1)}</ul>`;
+          for (let j = 0; j < at; j++) st += `<li class="tmh-st">✓ ${esc(subt(i, j))}</li>`;
+          st += `<li class="tmh-st"><b>${esc(cur.sub || subt(i, at))}</b><div class="tmh-chb">${step}</div></li>`;
+          st += locked(at + 1);
         } else {
-          const lines = (c.tale || []).slice(1 + (i - 1) * per, 1 + i * per);
-          body = lines.length ? lines.map((t) => `<span class="tmh-par">${linked(t)}</span>`).join('') : '<span class="mut">Solved.</span>';
-          body = `<div class="tmh-chb">${body}</div>`;
+          // A solved chapter: each step with its story paragraph.
+          for (let j = 0; j < per; j++) {
+            const t = (c.tale || [])[1 + (i - 1) * per + j];
+            st += `<li class="tmh-st">✓ ${esc(subt(i, j))}${t ? `<div class="tmh-chb"><span class="tmh-par">${linked(t)}</span></div>` : ''}</li>`;
+          }
         }
+        body = `<ul class="chs tmh-sts">${st}</ul>`;
       }
-      rows.push(`<li class="tmh-ch"><a href="#" class="tmh-tog" data-act="ch" data-v="${i}">${open ? '▾' : '▸'} ${head}</a>${open ? body : ''}</li>`);
+      rows.push(`<li class="tmh-ch">${tog(open, head)}${body}</li>`);
     }
     return `<div class="sec"><div class="lab">Chapters</div><ul class="chs">${rows.join('')}</ul></div>`;
   }
@@ -368,7 +375,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     if (c.doneAt) {
       h += tale();
       h += `<div class="sec"><div class="ok">You found the thief${c.place ? ': place ' + c.place : ''}.</div></div>`;
-      return h + boardBox(c);
+      return h + chaptersBox(c, '') + boardBox(c);
     }
     const cur = c.current;
     h += tale();
