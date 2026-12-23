@@ -110,7 +110,7 @@ test("owner key: only the owner can save it; hint Xanax fills the balance; the p
   assert.deepEqual(await call(env, "POST", "/owner", "oooooooooooooooo", { key: "oooooooooooooooo" }), { ok: true });
   let s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa"); // makes the player row
   assert.equal(s.balance, 0);
-  assert.match((await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", {})).error, /Not enough Xanax/);
+  assert.match((await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", {})).error, /Not enough credits/);
   const t = Math.floor(Date.now() / 1000);
   const ev = (id, amt, msg) => ({ id, timestamp: t, event: `You were sent $${amt} from <a href="https://www.torn.com/profiles.php?XID=123">Alex</a>${msg ? " with the message: " + msg : "."}` });
   EVENTS = [xa("e1", "2x", "mystery hunt minigame", t), ev("e0", "250,000", "minigame hint"), xa("e2", "some", "Mystery Hunt Minigame", t), xa("e3", "4x", "mystery hunt minigame.", t), xa("e4", "some", "thanks", t), { id: "e5", timestamp: t, event: 'You were sent 3x Vicodin from <a href="https://www.torn.com/profiles.php?XID=123">Alex</a> with the message: for minigame' }];
@@ -303,4 +303,21 @@ test("the last opened case is remembered for all devices of the player", async (
   assert.equal(s.resume.id, "");
   assert.equal(s.resume.title, s.live.title);
   assert.equal(s.case.id, "c1"); // ?case=live is the weekly case
+});
+
+test("a past case can be bought with 3 credits of the balance", async () => {
+  const { env } = setup(-7 * DAY);
+  await call(env, "POST", "/owner", "oooooooooooooooo", { key: "oooooooooooooooo" });
+  await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.match((await call(env, "POST", "/unlock", "aaaaaaaaaaaaaaaa", { case: "c1" })).error, /3 credits/);
+  const t = Math.floor(Date.now() / 1000);
+  EVENTS = [xa("b1", "4x", "mystery hunt minigame", t)];
+  await poll(env, Date.now(), fakeTorn);
+  assert.match((await call(env, "POST", "/unlock", "aaaaaaaaaaaaaaaa", { case: "c9" })).error, /not a past case/);
+  assert.equal((await call(env, "POST", "/unlock", "aaaaaaaaaaaaaaaa", { case: "c1" })).balance, 1);
+  assert.equal((await call(env, "POST", "/unlock", "aaaaaaaaaaaaaaaa", { case: "c1" })).balance, 1); // no second charge
+  const s = await call(env, "GET", "/state?case=c1", "aaaaaaaaaaaaaaaa");
+  assert.equal(s.case.status, "replay");
+  assert.equal(s.past[0].unlocked, true);
+  EVENTS = [];
 });

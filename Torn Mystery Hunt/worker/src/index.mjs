@@ -7,6 +7,7 @@
 //   POST /dev      { act, case }       owner only: developer tools (free hint, solve step, unlock all, reset)
 //   ?case=<id> on /state and /answer: replay a closed case the player unlocked (3x Xanax, "minigame case N")
 //   POST /hint     { case }            spends the Xanax hint balance on the next hint of the current step
+//   POST /unlock   { case }            spends 3 credits of the balance on a past (closed) case
 // Cron: every 5 minutes, reads the owner's events: hint Xanax goes to the player's balance.
 // Player keys are never stored: only a SHA-256 hash, to skip a Torn lookup for one day.
 import { DAY, CASE_DAYS, PRICES, UNLOCK_PRICE, UNLOCK_XANAX, normalize, isCorrect, parseCash, parseItem, isHintText, HINT_ITEM, unlockNo, caseNo, flatSteps, caseClock, rateGate, fill, tale } from "./game.mjs";
@@ -342,6 +343,18 @@ async function balanceOf(env, pid) {
   return (r && r.xanax) || 0;
 }
 
+// Buy a closed case (a replay) with UNLOCK_XANAX credits from the balance.
+export async function buyCase(env, me, caseId, now) {
+  const r = await env.DB.prepare("SELECT id, start FROM cases WHERE id = ?").bind(String(caseId || "")).first();
+  if (!r || !caseNo(r.id) || caseClock(r.start, now).status !== "closed") return { error: "This case is not a past case." };
+  if (await unlocked(env, r.id, me.id)) return { ok: true, balance: await balanceOf(env, me.id) };
+  const u = await env.DB.prepare("UPDATE balance SET xanax = xanax - ? WHERE player = ? AND xanax >= ?").bind(UNLOCK_XANAX, me.id, UNLOCK_XANAX).run();
+  const changed = u && u.meta ? u.meta.changes : u && u.changes;
+  if (!changed) return { error: "Not enough credits: a past case costs " + UNLOCK_XANAX + " credits." };
+  await env.DB.prepare("INSERT OR IGNORE INTO unlocks (case_id, player, at) VALUES (?, ?, ?)").bind(r.id, me.id, now).run();
+  return { ok: true, balance: await balanceOf(env, me.id) };
+}
+
 // Buy the next hint of the current step with the Xanax balance: 1, 2 or 3 Xanax.
 export async function buyHint(env, me, want, now) {
   const { cur, replay, demo } = await pick(env, me, now, want || "");
@@ -365,7 +378,7 @@ export async function buyHint(env, me, want, now) {
   const price = PRICES[tier - 1];
   const r = await env.DB.prepare("UPDATE balance SET xanax = xanax - ? WHERE player = ? AND xanax >= ?").bind(price, me.id, price).run();
   const changed = r && r.meta ? r.meta.changes : r && r.changes;
-  if (!changed) return { error: "Not enough Xanax in your hint balance: Hint " + tier + " costs " + price + "." };
+  if (!changed) return { error: "Not enough credits: Hint " + tier + " costs " + price + (price === 1 ? " credit." : " credits.") };
   await env.DB.prepare("INSERT OR IGNORE INTO hints (case_id, player, step, tier, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, me.id, pr.step, tier, now).run();
   return { ok: true, tier, balance: await balanceOf(env, me.id) };
 }
@@ -484,6 +497,10 @@ export default {
       if (req.method === "POST" && url.pathname === "/answer") {
         const body = await req.json().catch(() => ({}));
         return json(await answer(env, me, body.answer, now, body.case || ""));
+      }
+      if (req.method === "POST" && url.pathname === "/unlock") {
+        const body = await req.json().catch(() => ({}));
+        return json(await buyCase(env, me, body.case, now));
       }
       if (req.method === "POST" && url.pathname === "/hint") {
         const body = await req.json().catch(() => ({}));
