@@ -244,3 +244,24 @@ test("developer tools: add 6 Xanax to the own hint balance", async () => {
   assert.equal((await call(env, "GET", "/state", "oooooooooooooooo")).balance, 6);
   assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "balance" })).error, /Only the game owner/);
 });
+
+test("state sends the chapters reached so far with step subtitles; a solved case sends all", async () => {
+  const { env } = setup(-1000);
+  const data = JSON.parse(env.DB.raw.prepare("SELECT data FROM cases WHERE id = 'c1'").get().data);
+  data.chapters[0].steps[0].sub = "The receipt";
+  data.chapters[0].steps[1].sub = "The clerk";
+  env.DB.raw.prepare("UPDATE cases SET data = ? WHERE id = 'c1'").run(JSON.stringify(data));
+  let s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.deepEqual(s.case.chapters, [{ title: "The Shelf", steps: ["The receipt"] }]);
+  assert.equal(s.case.current.sub, "The receipt");
+  await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "super store" });
+  s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.deepEqual(s.case.chapters, [{ title: "The Shelf", steps: ["The receipt", "The clerk"] }]);
+  await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "personal computer" });
+  s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.deepEqual(s.case.chapters, [{ title: "The Shelf", steps: ["The receipt", "The clerk"] }]); // chapter 2 is not open on day 1
+  await call(env, "POST", "/dev", "oooooooooooooooo", { act: "solveall" });
+  s = await call(env, "GET", "/state", "oooooooooooooooo");
+  assert.deepEqual(s.case.chapters.map((c) => c.title), ["The Shelf", "The Tool"]);
+  assert.deepEqual(s.case.chapters[1].steps, ["2A"]); // no subtitle: the label
+});

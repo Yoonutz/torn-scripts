@@ -192,6 +192,17 @@ export async function state(env, me, now, want = "") {
   const c = { no: caseNo(cur.id), id: cur.id, title: cur.data.title, status: clock.status, start: cur.start, closes: clock.closes, nextOpen: clock.nextOpen, total: steps.length, step: pr.step, waitUntil: pr.wait_until > now ? pr.wait_until : 0 };
   c.board = await board(env, cur.id, clock.closes, me.id, devOn);
   c.tale = tale(cur.data, pr.step, !!pr.done_at, me.slots);
+  // The chapters reached so far: title and step subtitles (solved steps and the open step). Nothing past them,
+  // so a locked chapter or step gives nothing away. A solved case shows all of them.
+  const reach = pr.done_at ? steps.length - 1 : pr.step;
+  const outline = [];
+  for (const x of steps) {
+    if (x.index > reach) break;
+    if (!pr.done_at && x.index === reach && x.chapter >= clock.open) break;
+    const ch = (outline[x.chapter] = outline[x.chapter] || { title: x.title, steps: [] });
+    ch.steps.push(fill(x.step.sub || "", me.slots) || x.label);
+  }
+  c.chapters = outline.filter(Boolean);
   if (pr.done_at) {
     c.doneAt = pr.done_at;
     c.place = c.board.findIndex((b) => b.id === me.id) + 1 || null;
@@ -202,7 +213,7 @@ export async function state(env, me, now, want = "") {
   } else if (!pr.done_at) {
     const s = steps[pr.step];
     const prev = steps[pr.step - 1];
-    c.current = { label: s.label, chapter: s.chapter + 1, title: s.title, locked: s.chapter >= clock.open, opensAt: cur.start + s.chapter * DAY };
+    c.current = { label: s.label, sub: fill(s.step.sub || "", me.slots) || s.label, chapter: s.chapter + 1, title: s.title, locked: s.chapter >= clock.open, opensAt: cur.start + s.chapter * DAY };
     if (!c.current.locked) {
       c.current.note = fill(s.step.note, me.slots);
       if (s.step.options) c.current.options = s.step.options;
