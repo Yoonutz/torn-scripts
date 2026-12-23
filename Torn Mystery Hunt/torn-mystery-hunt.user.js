@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.7
+// @version      1.0.8
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the winner board.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -176,25 +176,21 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
   }
 
   // All 3 hint stages, one line each: open (with the hint), next to pay, or locked.
-  const STAGES = [
-    ['Nudge', 'a small push to the right idea'],
-    ['Page', 'the Torn page where the answer is'],
-    ['Answer', 'the answer itself'],
-  ];
+  // Hints are paid in Xanax (not cash), so nobody gets bust-mugged for the money.
+  const STAGES = ['for a small push to the right idea', 'for the Torn page where the answer is', 'for the answer'];
   function hintsBox(c) {
-    const prices = (S && S.prices) || [250000, 500000, 1000000];
     const got = {};
     (c.hints || []).forEach((x) => (got[x.tier] = x.text));
     const next = c.nextHint ? c.nextHint.tier : 0;
-    const rows = STAGES.map(([name, what], i) => {
+    const rows = STAGES.map((what, i) => {
       const t = i + 1;
-      const head = `<b>Hint ${t} · ${name} · ${money(prices[i])}:</b> ${what}.`;
+      const head = `<b>Hint ${t}:</b> ${t}x Xanax ${what}.`;
       if (t in got) return `<li>✓ ${head} → <i>${esc(got[t])}</i></li>`;
-      if (t === next)
-        return `<li>🔒 ${head} → send <b>${money(prices[i])}</b> to <a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a> with the text <b>minigame hint</b></li>`;
-      return `<li class="off">🔒 ${head} → opens after Hint ${t - 1}</li>`;
+      if (t === next) return `<li>🔒 ${head}</li>`;
+      return `<li class="off">🔒 ${head} Opens after Hint ${t - 1}.</li>`;
     }).join('');
-    return `<div class="sec"><div class="lab">Hints</div><ul class="chs">${rows}</ul><div class="mut" style="margin-top:4px">A hint opens here approximately 5 minutes after the payment. Hints open in sequence. If the amount or the text is incorrect, no hint opens and there is no refund.</div></div>`;
+    const who = `<a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a>`;
+    return `<div class="sec"><div class="lab">Hints</div><div class="mut">Only Xanax sent to ${who} with the description <b>for minigame</b> (not case sensitive) is counted for hints mechanics.</div><ul class="chs">${rows}</ul><div class="mut">A hint opens here approximately 5 minutes after the Xanax arrives. Hints open in sequence. If the quantity or the text is incorrect, no hint opens and there is no refund.</div></div>`;
   }
 
   function boardBox(c) {
@@ -280,13 +276,12 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       return h + boardBox(c);
     }
     const cur = c.current;
-    h += chaptersBox(c);
-    // The story: one paragraph, then "Time left:" on its own line.
+    // Order: the story, the case (steps), the current step, hints, chapters, winner board.
     const story = [c.intro, c.story].filter(Boolean).map(esc).join(' ');
     const time = c.status === 'open' ? `<b>Time left:</b> <b class="tmh-cd" data-t="${c.closes}">${clock(c.closes)}</b> (${day(c.closes)})` : '';
-    if (story || time) h += `<div class="sec story">${story}${story && time ? '<br>' : ''}${time}</div>`;
+    if (story || time) h = `<div class="sec story">${story}${story && time ? '<br>' : ''}${time}</div>` + h;
     h += `<div class="sec"><div class="lab">Chapter ${cur.chapter}: ${esc(cur.title)} · Step ${esc(cur.label)}</div>`;
-    if (cur.locked) return h + `<div class="note">This chapter opens ${day(cur.opensAt)}. In ${left(cur.opensAt)}.</div></div>` + boardBox(c);
+    if (cur.locked) return h + `<div class="note">This chapter opens ${day(cur.opensAt)}. In ${left(cur.opensAt)}.</div></div>` + chaptersBox(c) + boardBox(c);
     h += `<div class="note">${esc(cur.note)}</div>`;
     (cur.cards || []).forEach((k) => (h += `<div class="card"><b>${esc(k.name)}</b>: ${esc(k.text)}</div>`));
     const wait = c.waitUntil && c.waitUntil > Date.now();
@@ -298,7 +293,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     if (wait) h += `<div class="bad" style="margin-top:4px">More than 5 answers in 1 minute. Wait ${left(c.waitUntil)}.</div>`;
     if (flash) h += `<div style="margin-top:4px">${flash}</div>`;
     h += `</div>`;
-    return h + hintsBox(c) + boardBox(c);
+    return h + hintsBox(c) + chaptersBox(c) + boardBox(c);
   }
 
   // Page mode: the game fills Torn's own page area (like a Torn page), with a Torn page title.
@@ -413,8 +408,17 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     } else {
       S = r;
       err = '';
+      const all = store.get(CACHE, null) || {};
+      all[replay || 'live'] = r;
+      store.set(CACHE, all);
     }
     render();
+  }
+  // The last case data, shown at once when the page opens; refresh() then replaces it.
+  const CACHE = 'tmh.cache';
+  function cached() {
+    const all = store.get(CACHE, null);
+    if (!S && all && all[replay || 'live']) S = all[replay || 'live'];
   }
 
   async function act(what, val) {
@@ -427,6 +431,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       replay = what === 'play' ? val : '';
       flash = '';
       S = null;
+      cached();
       render();
       scrollTo(0, 0);
       return refresh();
@@ -434,6 +439,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     if (what === 'newkey' || what === 'delkey') {
       removed = what === 'delkey';
       store.set(KEY, '');
+      store.set(CACHE, null);
       S = null;
       err = '';
       return render();
@@ -499,6 +505,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
   function toggle(on) {
     open = on;
     flash = '';
+    if (on) cached();
     render();
     schedule();
     if (open) refresh();
