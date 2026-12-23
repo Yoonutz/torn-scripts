@@ -105,7 +105,7 @@ await run(1280, base, 'step', async (page) => {
   check((await page.textContent('#tmh')).includes('Hint 3: 3x Xanax'), 'refresh after the instant open failed');
   console.log('order:', labs.join(' | '));
   check(await page.evaluate(() => !!(__gm['tmh.cache'] && __gm['tmh.cache'].live.case)), 'case not saved for an instant open');
-  check(labs.slice(0, 6).join('|') === 'Case|Story|Chapters|Hints|Winner board|Closed cases', 'order: ' + labs.join('|'));
+  check(labs.slice(0, 6).join('|') === 'Case|Story|Chapters|Hints|Leaderboard|Closed cases', 'order: ' + labs.join('|'));
   // The answer box keeps focus, text and cursor when the panel refreshes.
   await page.click('#tmh-ans');
   await page.keyboard.type('Spy Cam');
@@ -142,7 +142,7 @@ await run(1280, devState, 'dev', async (page) => {
 const big = JSON.parse(JSON.stringify(base));
 big.case.board = Array.from({ length: 20 }, (_, i) => ({ id: i === 11 ? 123 : 1000 + i, name: 'P' + (i + 1), at: Date.now() - (20 - i) * 60e3, hints: 0 }));
 await run(1280, big, 'board', async (page) => {
-  const rows = await page.evaluate(() => [...[...document.querySelectorAll('#tmh .lab, #tmh .title-black')].find((e) => e.textContent === 'Winner board').parentElement.querySelectorAll('li')].map((l) => l.textContent.split(' finished')[0].trim()));
+  const rows = await page.evaluate(() => [...[...document.querySelectorAll('#tmh .lab, #tmh .title-black')].find((e) => e.textContent === 'Leaderboard').parentElement.querySelectorAll('li')].map((l) => l.textContent.split(' finished')[0].trim()));
   check(rows.join('|') === '🥇 P1|🥈 P2|🥉 P3|#4 P4|#5 P5|...|#12 P12|...|#20 P20', 'board rows: ' + rows.join('|'));
 });
 await run(1280, base, 'nodev', async (page) => check(!(await page.$('#tmh-devsw')), 'dev switch shows for a normal player'));

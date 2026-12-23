@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Torn Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.14
-// @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the winner board.
+// @version      1.0.15
+// @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
 // @match        https://www.torn.com/*
@@ -211,20 +211,20 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
 
   function boardBox(c) {
     const b = c.board || [];
-    if (!b.length) return `<div class="sec"><div class="lab">Winner board</div><div class="mut">Nobody found the thief yet.</div></div>`;
+    if (!b.length) return `<div class="sec"><div class="lab">Leaderboard</div><div class="mut">Nobody found the thief yet.</div></div>`;
     const medal = ['🥇', '🥈', '🥉'];
     // Places 1-3 with medals, 4-5 with numbers, then "...", the player's own place, "...", and the last place.
     const me = S && S.player ? String(S.player.id) : '';
     const mine = b.findIndex((x) => String(x.id) === me);
     const show = [...new Set([0, 1, 2, 3, 4, mine, b.length - 1])].filter((i) => i >= 0 && i < b.length).sort((x, y) => x - y);
     const row = (x, i) =>
-      `<li${String(x.id) === me ? ' class="ok"' : ''}>${medal[i] || '#' + (i + 1)} <a href="https://www.torn.com/profiles.php?XID=${x.id}" target="_blank" rel="noopener">${esc(x.name || x.id)}</a> <span class="mut">finished ${day(x.at)}, ${x.hints} hint${x.hints === 1 ? '' : 's'}</span></li>`;
+      `<li${String(x.id) === me ? ' class="ok"' : ''}>${medal[i] || '#' + (i + 1)} <a href="https://www.torn.com/profiles.php?XID=${x.id}" target="_blank" rel="noopener">${esc(x.name || x.id)}</a> <span class="mut">finished ${day(x.at)}, ${x.hints} hint${x.hints === 1 ? '' : 's'}${x.dev ? ' · developer test, only you see this row' : ''}</span></li>`;
     let rows = '';
     show.forEach((i, k) => {
       if (k && i > show[k - 1] + 1) rows += '<li class="mut">...</li>';
       rows += row(b[i], i);
     });
-    return `<div class="sec"><div class="lab">Winner board</div><ul class="chs">${rows}</ul></div>`;
+    return `<div class="sec"><div class="lab">Leaderboard</div><ul class="chs">${rows}</ul></div>`;
   }
 
   // Closed cases: unlock with $2m and "minigame case N", then play them as a replay.
@@ -305,14 +305,14 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
 
   function caseBox(c) {
     let h = `<div class="sec"><div class="lab">Case</div><b>${esc(c.title)}</b><div class="bar"><i style="width:${Math.round((100 * c.step) / c.total)}%"></i></div>
-<div class="mut">Step ${c.step} of ${c.total} done. ${c.status === 'replay' ? 'Replay: all chapters are open, with no end. Replays are not on the winner board.' : 'The case closes ' + day(c.closes) + '.'}</div>${c.status === 'open' && !c.doneAt ? `<div><b>Time left:</b> <b class="tmh-cd" data-t="${c.closes}">${clock(c.closes)}</b></div>` : ''}</div>`;
+<div class="mut">Step ${c.step} of ${c.total} done. ${c.status === 'replay' ? 'Replay: all chapters are open, with no end. Replays are not on the leaderboard.' : 'The case closes ' + day(c.closes) + '.'}</div>${c.status === 'open' && !c.doneAt ? `<div><b>Time left:</b> <b class="tmh-cd" data-t="${c.closes}">${clock(c.closes)}</b></div>` : ''}</div>`;
     if (c.status === 'closed') {
       h += `<div class="sec"><div class="lab">Case closed: the solution</div><ol>${c.solution.map((s) => `<li>${esc(s.label)}: <b>${esc(s.answer)}</b></li>`).join('')}</ol></div>`;
       return h + boardBox(c);
     }
     // The story grows: the intro, one paragraph for each solved chapter, the outro at the end.
     const pars = (c.tale && c.tale.length ? c.tale : [[c.intro, c.story].filter(Boolean).join(' ')]).filter(Boolean);
-    // Order: Case (with Time left), Story, the current step, hints, chapters, winner board.
+    // Order: Case (with Time left), Story, the current step, hints, chapters, leaderboard.
     const tale = () => (pars.length ? `<div class="sec"><div class="lab">Story</div>${pars.map((t) => `<span class="tmh-par">${linked(t)}</span>`).join('')}</div>` : '');
     if (c.doneAt) {
       h += tale();
