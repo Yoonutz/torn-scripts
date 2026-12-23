@@ -39,9 +39,10 @@ test("parseItem reads Torn's item event", () => {
   assert.equal(parseItem("You were sent $5 from " + a), null);
 });
 
-test("isHintText needs the words for minigame, any case", () => {
-  assert.ok(isHintText("for minigame"));
-  assert.ok(isHintText(" FOR  Minigame. "));
+test("isHintText needs the words mystery hunt minigame, any case", () => {
+  assert.ok(isHintText("mystery hunt minigame"));
+  assert.ok(isHintText(" MYSTERY  Hunt Minigame. "));
+  assert.ok(!isHintText("for minigame"));
   assert.ok(!isHintText("minigame hint"));
   assert.ok(!isHintText("hint"));
   assert.ok(!isHintText(""));

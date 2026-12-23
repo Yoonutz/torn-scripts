@@ -263,7 +263,7 @@ export async function poll(env, now, fetcher = fetch) {
   const done = [];
   for (const ev of events) {
     last = Math.max(last, ev.timestamp || 0);
-    // Hints: only Xanax with the text "for minigame". Replays: $2m with the text "minigame case N".
+    // Hints: only Xanax with the text "mystery hunt minigame". Replays: $2m with the text "minigame case N".
     const it = parseItem(ev.event);
     const xan = it && it.item === HINT_ITEM && isHintText(it.message) ? { amount: it.qty, from: it.from } : null;
     const money = xan ? null : parseCash(ev.event);
