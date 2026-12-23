@@ -12,7 +12,7 @@ leaderboard.
 
 | Rule | Value |
 | --- | --- |
-| Home | The page opens on a list of cases: the case of this week, the start date of the next case, the demo case and the past cases. Click a case to play it. |
+| Layout | The page opens on the last case that you played, on any device. PC: the story panel with a progress ring, a step bar, hint cards and the other cases as tiles. Phone and Torn PDA: the case buttons on top, one large step card with 3 hint buttons, and the other parts fold below. |
 | Case | 1 new case each week, from Monday 00:00 TCT, open 6 days. The story uses your own name, property, faction and job. |
 | Demo case | Always open, all chapters open, free hints, no leaderboard. It shows how the game works. |
 | Chapters | 5 chapters, 1 opens each day at 00:00 TCT. Each chapter has 2 steps (A and B). Open chapters stay open until the case closes. |

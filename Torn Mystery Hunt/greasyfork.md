@@ -4,7 +4,7 @@
 </center>
 <h2>How it plays</h2>
 <ul>
-<li><b>Home page:</b> the case of this week, the date of the next case, a free demo case and the past cases. Click a case to play it.</li>
+<li><b>Layout:</b> the page opens on the last case that you played, on any device. On a PC, the story panel, a step bar, hint cards and the other cases as tiles. On a phone or Torn PDA, the case buttons on top and one large step card, with the other parts folded below.</li>
 <li><b>1 new case each week, from Monday 00:00 TCT, open 6 days.</b> The story uses your own name, property, faction and job.</li>
 <li><b>5 chapters, 1 opens each day at 00:00 TCT.</b> Each chapter has 2 steps. Late? Open chapters stay open until the case closes.</li>
 <li><b>Clues are on public Torn pages</b> that you open yourself.</li>
