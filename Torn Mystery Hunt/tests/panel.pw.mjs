@@ -58,10 +58,16 @@ await run(1280, base, 'step', async (page) => {
   const txt = await page.textContent('#tmh');
   check(txt.includes('Hint 1: A lens is part of a camera.'), 'bought hint text missing');
   check(txt.includes('send $500k'), 'next hint price missing');
+  check(txt.includes('Remove key'), 'Remove key link missing');
   check(txt.includes('minigame hint'), 'hint text missing');
   await page.fill('#tmh-ans', 'RS232 Cable');
   await page.click('#tmh [data-act=answer]');
   await page.waitForFunction(() => document.getElementById('tmh').textContent.includes('Not correct'));
+  if (!shots) {
+    await page.click('#tmh [data-act="delkey"]');
+    const after = await page.evaluate(() => ({ key: __gm['tmh.key'], txt: document.getElementById('tmh').textContent }));
+    check(after.key === '' && after.txt.includes('Key removed.') && !!(await page.$('#tmh-key')), 'Remove key did not erase the key');
+  }
 });
 await run(390, base, 'step');
 await run(1280, reveal, 'reveal', async (page) => {

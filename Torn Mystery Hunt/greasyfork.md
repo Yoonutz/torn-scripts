@@ -13,7 +13,7 @@
 </ul>
 <h2>Start</h2>
 <ul>
-<li>Click the 🔍 button at the bottom left of any Torn page.</li>
+<li>Click <b>Mystery Hunt</b> in the new <b>Minigames</b> section of the left Torn sidebar, or the 🔍 button at the bottom left of any Torn page.</li>
 <li>Put a <b>Public</b> API key in the panel (<a href="https://www.torn.com/preferences.php#tab=api">make one here</a>).</li>
 </ul>
 <details>

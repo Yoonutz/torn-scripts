@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.0
+// @version      1.0.1
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the winner board.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -27,6 +27,7 @@
   let timer = 0;
   let tick = 0;
   let flash = '';
+  let removed = false;
 
   const store = {
     get(k, d) {
@@ -134,7 +135,7 @@
 <div class="mut">The game reads your name, property, faction and job, so the story is about you. A <b>Public</b> key is sufficient.
 <a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noopener">Make a Public key here</a>.</div>
 <div class="row" style="margin-top:6px"><input id="tmh-key" maxlength="16" placeholder="16 letters and digits" autocomplete="off"><button class="go" data-act="key">Save</button></div>
-${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}
+${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${removed ? '<div class="ok" style="margin-top:4px">Key removed.</div>' : ''}
 <div class="mut" style="margin-top:6px">The key stays in your userscript manager. The game server uses it only to read your own profile and does not keep it.</div></div>`;
   }
 
@@ -218,14 +219,14 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
     const keep = typed ? typed.value : '';
     let b = '';
     if (!store.get(KEY, '')) b = keyBox(err);
-    else if (!S) b = err ? `<div class="bad">${esc(err)}</div><div class="sec mut" style="margin-top:6px"><a href="#" data-act="newkey">Change key</a></div>` : '<div class="mut">Loading the case...</div>';
+    else if (!S) b = err ? `<div class="bad">${esc(err)}</div><div class="sec mut" style="margin-top:6px"><a href="#" data-act="newkey">Change key</a> · <a href="#" data-act="delkey">Remove key</a></div>` : '<div class="mut">Loading the case...</div>';
     else {
       if (S.owner && !S.ownerReady) b += ownerBox();
       if (S.case) b += caseBox(S.case);
       else b += `<div class="sec"><div class="lab">No case is open</div><div class="mut">${S.next ? 'Next case: <b>' + esc(S.next.title) + '</b>, ' + day(S.next.start) + '. In ' + left(S.next.start) + '.' : 'The next case is not ready yet.'}</div></div>`;
       if (S.case && S.case.status === 'closed' && S.next) b += `<div class="sec mut">Next case: <b>${esc(S.next.title)}</b>, ${day(S.next.start)}.</div>`;
       if (err) b += `<div class="bad">${esc(err)}</div>`;
-      b += `<div class="mut">Key saved. <a href="#" data-act="newkey">Change key</a></div>`;
+      b += `<div class="mut">Key saved. <a href="#" data-act="newkey">Change key</a> · <a href="#" data-act="delkey">Remove key</a></div>`;
     }
     p.innerHTML = `<div class="h">🔍 <span>Mystery Hunt${S && S.player ? ' · ' + esc(S.player.name) : ''}</span><button class="x" data-act="close" title="Close">✕</button></div><div class="b">${b}</div>`;
     const t = document.getElementById('tmh-ans');
@@ -248,13 +249,15 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
   async function act(what, val) {
     if (busy) return;
     if (what === 'close') return toggle(false);
-    if (what === 'newkey') {
+    if (what === 'newkey' || what === 'delkey') {
+      removed = what === 'delkey';
       store.set(KEY, '');
       S = null;
       err = '';
       return render();
     }
     if (what === 'key') {
+      removed = false;
       const v = (document.getElementById('tmh-key').value || '').trim();
       if (!/^[A-Za-z0-9]{16}$/.test(v)) {
         err = 'A Torn key has 16 letters and digits.';
@@ -313,8 +316,42 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
     if (open) refresh();
   }
 
+  // Sidebar: a "Minigames" section with a "Mystery Hunt" row, below Torn's "Lists" rows (desktop sidebar).
+  // Clones Torn's own header and Friends row, so the look and the hashed class names stay Torn's.
+  const MAG = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M6.5 1a5.5 5.5 0 0 1 4.38 8.82l3.9 3.9-1.06 1.06-3.9-3.9A5.5 5.5 0 1 1 6.5 1Zm0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"></path></svg>';
+  function sideNav() {
+    if (document.getElementById('nav-tmh')) return;
+    const friends = document.getElementById('nav-friends_list');
+    const head = friends && friends.previousElementSibling;
+    if (!head || !head.querySelector('h2')) return;
+    let last = friends;
+    while (last.nextElementSibling && /_list$/.test(last.nextElementSibling.id || '')) last = last.nextElementSibling;
+    const h = head.cloneNode(true);
+    h.id = 'nav-tmh-head';
+    h.querySelector('h2').textContent = 'Minigames';
+    const row = friends.cloneNode(true);
+    row.id = 'nav-tmh';
+    row.querySelectorAll('button, [class*="listAmount"]').forEach((e) => e.remove());
+    const a = row.querySelector('a');
+    a.removeAttribute('i-data');
+    a.href = '#';
+    const name = row.querySelector('[class*="linkName"]');
+    if (name) name.textContent = 'Mystery Hunt';
+    const svg = row.querySelector('svg');
+    if (svg) svg.outerHTML = MAG;
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      toggle(!open);
+    });
+    last.after(h, row);
+  }
+
   function init() {
     css();
+    sideNav();
+    setInterval(() => {
+      if (!document.hidden) sideNav();
+    }, 2000);
     if (document.getElementById('tmh-btn')) return;
     const b = document.createElement('button');
     b.id = 'tmh-btn';
