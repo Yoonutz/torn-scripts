@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.2
+// @version      1.0.3
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -143,13 +143,13 @@
 #tmh .tmh-lbh{background:linear-gradient(#555,#333);color:#fff;font-weight:bold;padding:0 10px;line-height:30px;border-bottom:1px solid #222}
 #tmh .tmh-lb{width:100%;border-collapse:collapse;font-size:12px}
 #tmh .tmh-lb th{background:linear-gradient(#535353,#333);color:#fff;font-weight:bold;text-align:left;padding:0 10px;line-height:27px;border-bottom:1px solid #222;border-right:1px solid #222}
-#tmh .tmh-lb td{padding:0 10px;line-height:27px;border-bottom:1px solid #222;border-right:1px solid #222;background:#333}
+#tmh .tmh-lb td{color:#ddd;padding:0 10px;line-height:27px;border-bottom:1px solid #222;border-right:1px solid #222;background:#333}
 #tmh .tmh-lb th:last-child,#tmh .tmh-lb td:last-child{text-align:right;border-right:0;white-space:nowrap}
 #tmh .tmh-lb tr:last-child td{border-bottom:0}
 #tmh .tmh-lb th,#tmh .tmh-lb td:first-child{white-space:nowrap}
 #tmh .tmh-lb th:first-child{width:1%}
 #tmh .tmh-lb tr.me td{background:#3b4333}
-#tmh .tmh-lb tr.gap td{color:#999}
+#tmh .tmh-lb tr.gap td,#tmh .tmh-lb .mut{color:#999}
 #tmh .tmh-lb a{color:#74c0fc;text-decoration:none;font-weight:bold}
 #tmh.pg .b{padding:12px 14px}
 #tmh .h{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#222;border-bottom:1px solid #444;font-weight:bold;color:#fff}
