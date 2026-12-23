@@ -88,7 +88,8 @@ await run(1280, base, 'step', async (page) => {
   check(!txt.includes('$500k') && !txt.includes('minigame hint'), 'old cash hint text');
   check(txt.includes('Remove key'), 'Remove key link missing');
   await page.click('#tmh [data-act="home"]');
-  check((await page.textContent('#tmh')).includes('send $2m to KamiRen with the text minigame case 1'), 'unlock text missing');
+  check((await page.textContent('#tmh')).includes('Send $2m to KamiRen with the text minigame case X (X is the case number) to unlock a case.'), 'unlock text missing');
+  check((await page.$$eval('#tmh .chs li', (l) => l.map((x) => x.textContent.trim()))).some((x) => x === '🔒 Case 1: Old One'), 'past row');
   await page.click('#tmh [data-act="play"][data-v="c002"]');
   await page.waitForTimeout(300);
   check(globalThis.__urls.some((u) => u.includes('/state?case=c002')), 'Play did not ask for the replay');

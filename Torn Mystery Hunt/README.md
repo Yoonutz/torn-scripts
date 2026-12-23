@@ -12,7 +12,7 @@ leaderboard.
 
 | Rule | Value |
 | --- | --- |
-| Home | The page opens on a list of cases: the case of this week, the start date of the next case, the demo case and the closed cases. Click a case to play it. |
+| Home | The page opens on a list of cases: the case of this week, the start date of the next case, the demo case and the past cases. Click a case to play it. |
 | Case | 1 new case each week, from Monday 00:00 TCT, open 6 days. The story uses your own name, property, faction and job. |
 | Demo case | Always open, all chapters open, free hints, no leaderboard. It shows how the game works. |
 | Chapters | 5 chapters, 1 opens each day at 00:00 TCT. Each chapter has 2 steps (A and B). Open chapters stay open until the case closes. |
@@ -20,7 +20,7 @@ leaderboard.
 | Answers | Unlimited. More than 5 answers in 1 minute: wait 1 minute. |
 | Hints | 3 for each step: Hint 1 costs 1x Xanax (a small push), Hint 2 costs 2x Xanax (the Torn page), Hint 3 costs 3x Xanax (the answer). Send Xanax to [KamiRen](https://www.torn.com/profiles.php?XID=2805199) with the message `mystery hunt minigame` (not case sensitive): 1 Xanax = 1 hint credit, approximately 5 minutes later. Buy each hint with the Buy button. Credit that you do not spend stays for later steps. Without a message, the transaction is a gift. |
 | Leaderboard | By finish time. The solution shows when the case closes. |
-| Closed cases | Send $2m to KamiRen with the text `minigame case N` to replay case N: all chapters open, no end, hints stay paid, not on the leaderboard. |
+| Past cases | Send $2m to KamiRen with the text `minigame case N` to replay case N: all chapters open, no end, hints stay paid, not on the leaderboard. |
 
 ## Install
 

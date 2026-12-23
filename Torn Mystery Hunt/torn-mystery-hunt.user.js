@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.14
+// @version      1.0.15
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.14';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.15';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -262,19 +262,20 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     return `<div class="tmh-lbw"><div class="tmh-lbh">Leaderboard</div><table class="tmh-lb"><thead><tr><th>Position</th><th>Player</th><th>Finished</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
-  // Closed cases: unlock with $2m and "minigame case N", then play them as a replay.
+  // Past cases: unlock with $2m and "minigame case N", then play them as a replay. One row for each case.
   function pastBox() {
     const list = (S && S.past) || [];
     if (!list.length) return '';
     const price = money(S.unlockPrice || 2000000);
+    const who = `<a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a>`;
     const rows = list
       .map((p) => {
         const name = `Case ${p.no}: <b>${esc(p.title)}</b>`;
-        if (p.unlocked) return `<li>${name} · <a href="#" data-act="play" data-v="${esc(p.id)}">Play</a></li>`;
-        return `<li class="off">🔒 ${name} · send <b>${price}</b> to <a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a> with the text <b>minigame case ${p.no}</b></li>`;
+        if (p.unlocked) return `<li class="tmh-next"><span>${name}</span><button class="go" data-act="play" data-v="${esc(p.id)}">Play</button></li>`;
+        return `<li class="off">🔒 ${name}</li>`;
       })
       .join('');
-    return `<div class="sec"><div class="lab">Closed cases</div><ol>${rows}</ol><div class="mut" style="margin-top:4px">A paid case opens here approximately 5 minutes after the payment, with all chapters open. Hints stay paid. If the amount or the text is incorrect, the case stays closed and there is no refund.</div></div>`;
+    return `<div class="sec"><div class="lab">Past cases</div><div class="mut">Send <b>${price}</b> to ${who} with the text <b>minigame case X</b> (X is the case number) to unlock a case.</div><ul class="chs">${rows}</ul><div class="mut" style="margin-top:4px">A paid case opens here approximately 5 minutes after the payment, with all chapters open. Hints stay paid. If the amount or the text is incorrect, the case stays closed and there is no refund.</div></div>`;
   }
 
   // All chapters: done, open now, or locked (grey) with the time it opens.
@@ -365,7 +366,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
   }
 
 
-  // Home page: the demo case, the weekly case, the date of the next case and the closed cases. A click opens a case.
+  // Home page: the demo case, the weekly case, the date of the next case and the past cases. A click opens a case.
   function homeBox() {
     const prog = (x) => (x.doneAt ? '<span class="ok">Solved</span>' : x.step ? `Step ${x.step} of ${x.total} done` : 'Not started');
     const btn = (id, x) => `<button class="go" data-act="play" data-v="${esc(id)}">${x.doneAt || x.step ? 'Continue' : 'Start'}</button>`;
