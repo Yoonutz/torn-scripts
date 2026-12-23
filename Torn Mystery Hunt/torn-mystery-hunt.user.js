@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.6
+// @version      1.0.7
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.6';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.7';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -165,6 +165,8 @@
 #tmh .note{background:#333;border-left:3px solid #c9a227;padding:7px 9px;border-radius:3px;color:#eee}
 #tmh .story{color:#bbb;font-style:italic}
 #tmh .tmh-par{display:block;margin:0 0 8px}
+#tmh .tmh-bal{margin-top:6px}
+#tmh .tmh-buy{margin-left:6px;padding:2px 8px;font-size:11px}
 #tmh .tmh-code{font:bold 12px monospace;background:rgba(255,255,255,.12);padding:1px 5px;border-radius:3px;color:inherit}
 #tmh .tmh-par:last-child{margin-bottom:0}
 #tmh .row{display:flex;gap:6px;flex-wrap:wrap}
@@ -214,15 +216,16 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     const got = {};
     (c.hints || []).forEach((x) => (got[x.tier] = x.text));
     const next = c.nextHint ? c.nextHint.tier : 0;
+    const bal = (S && S.balance) || 0;
     const rows = STAGES.map((what, i) => {
       const t = i + 1;
       const head = `<b>Hint ${t}:</b> ${t}x Xanax ${what}.`;
       if (t in got) return `<li>✓ ${head} → <i>${linked(got[t])}</i></li>`;
-      if (t === next) return `<li>🔒 ${head}</li>`;
+      if (t === next) return `<li>🔒 ${head} <button class="go tmh-buy" data-act="buy"${bal < t || busy ? ' disabled' : ''}>Buy for ${t}x Xanax</button></li>`;
       return `<li class="off">🔒 ${head} Opens after Hint ${t - 1}.</li>`;
     }).join('');
     const who = `<a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a>`;
-    return `<div class="sec"><div class="lab">Hints</div><div class="mut">To open a hint, send Xanax to ${who} and write <code class="tmh-code">for minigame</code> in the message box of the send. Capital letters do not matter. Only Xanax with this message counts.</div><ul class="chs">${rows}</ul><div class="mut">A hint opens here approximately 5 minutes after the Xanax arrives. Hints open in sequence. If the quantity or the text is incorrect, no hint opens and there is no refund.</div></div>`;
+    return `<div class="sec"><div class="lab">Hints</div><div class="mut">To fill your hint balance, send Xanax to ${who} and write <code class="tmh-code">for minigame</code> in the message box of the send. Capital letters do not matter. Each Xanax adds 1 to your balance, approximately 5 minutes after it arrives. Xanax with a different message is a gift and does not count.</div><div class="tmh-bal">Hint balance: <b>${bal}x Xanax</b></div><ul class="chs">${rows}</ul><div class="mut">Hints open in sequence. Xanax that you do not spend stays in your balance for the next steps and cases.</div></div>`;
   }
 
   // Leaderboard in the look of Torn's "Racing Leaderboards": a title bar, then Position | Player | Finished.
@@ -557,6 +560,10 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
         devMsg = r.error ? `<span class="bad">${esc(r.error)}</span>` : `<span class="ok">${esc(r.done || 'Done.')}</span>`;
         busy = false;
         return refresh();
+      } else if (what === 'buy') {
+        const r = await http('POST', '/hint', { case: replay });
+        if (r.error) flash = `<span class="bad">${esc(r.error)}</span>`;
+        else flash = `<span class="ok">Hint ${r.tier} open.</span>`;
       } else if (what === 'answer' || what === 'pick') {
         ansFocus = what === 'answer'; // after Send or Enter, the cursor goes back into the answer box
         const v = what === 'pick' ? val : (document.getElementById('tmh-ans').value || '').trim();
