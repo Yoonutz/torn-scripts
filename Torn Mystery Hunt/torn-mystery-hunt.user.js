@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         Torn Mystery Hunt
+// @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
 // @version      1.0.2
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
