@@ -71,16 +71,16 @@ async function common(page, name) {
   await page.waitForTimeout(200);
   check(urls[0].includes('/state ') && urls.some((u) => u.includes('/state?case=live')), 'first pick: ' + urls.join(' | '));
   const t = await page.textContent('#tmh');
-  check(t.includes('Earlier story (2 parts)') && t.includes('Chapter two story.') && t.includes('Chapter 2: The Tool · The lens'), 'story or step head');
+  check(t.includes('Previous story (2)') && t.includes('Chapter two story.') && t.includes('Chapter 2: The Tool · The lens'), 'story or step head');
   check(/Time left: 4d 23h 59m \d+s/.test(t), 'time left');
-  check((await page.locator('#tmh .tmh-hc').count()) === 3 && t.includes('Hint balance: 4x Xanax') && t.includes('A lens is part of a camera.') && t.includes('mystery hunt minigame'), 'hint cards');
+  check((await page.locator('#tmh .tmh-hl').count()) === 3 && t.includes('Balance: 4x Xanax') && t.includes('A lens is part of a camera.') && t.includes('mystery hunt minigame'), 'hint cards');
   check(t.includes('✓ The Shelf') && t.includes('▶ The Tool') && t.includes('🔒 Chapter 3'), 'step bar chapter names');
   check(await page.evaluate(() => [...document.querySelectorAll('#tmh .note a')].some((x) => x.textContent === 'Super Store')), 'Super Store link');
   const lb = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tr')].map((r) => [...r.children].map((c) => c.textContent.trim())));
   check(lb[0].join('|') === 'Position|Player|Finished' && lb[2][1] === 'Watson', 'leaderboard');
   const tiles = await page.$$eval('#tmh .tmh-tile .tmh-tt', (l) => l.map((x) => x.textContent));
   check(tiles.join('|') === 'Demo: The Silent Watcher|Case 1: Old One|Case 9: Old Two|Case 3: The Bitter Gift', 'other case tiles: ' + tiles.join('|'));
-  check(t.includes('minigame case X') && t.includes('minigame case 1'), 'unlock text');
+  check(t.includes('minigame case X'), 'unlock text');
   await page.click('#tmh [data-act="buy"]');
   await page.waitForTimeout(200);
   check(urls.some((u) => u.startsWith('POST') && u.includes('/hint')), 'Buy did not call /hint');
@@ -98,7 +98,7 @@ async function common(page, name) {
   const { browser, page } = await open(390, base);
   await page.waitForSelector('#tmh .tmh-ring');
   const t = await page.textContent('#tmh');
-  check((await page.locator('#tmh .tmh-hc').count()) === 3 && (await page.locator('#tmh .tmh-tile').count()) === 4 && t.includes('A lens is part of a camera.'), 'phone layout');
+  check((await page.locator('#tmh .tmh-hl').count()) === 3 && (await page.locator('#tmh .tmh-tile').count()) === 4 && t.includes('A lens is part of a camera.'), 'phone layout');
   await common(page, 'phone-step');
   await browser.close();
 }
@@ -118,7 +118,7 @@ for (const w of [1280, 390]) {
   await page.waitForTimeout(200);
   const t = await page.textContent('#tmh');
   check(urls.some((u) => u.includes('/state?case=demo')), 'resume demo');
-  check(t.includes('hints are free') && !t.includes('Leaderboard') && !t.includes('mystery hunt minigame'), 'demo text @' + w);
+  check(t.includes('Demo case') && t.includes('Free') && !t.includes('Leaderboard') && !t.includes('mystery hunt minigame'), 'demo text @' + w);
   if (w === 1280) check(await page.evaluate(() => { const b = document.querySelector('#tmh [data-act="buy"]'); return b && !b.disabled && b.textContent === 'Open'; }), 'demo Open button');
   await common(page, 'demo-' + w);
   await browser.close();
@@ -129,7 +129,7 @@ Object.assign(solved.case, { doneAt: now - 60e3, step: 10, current: null, chapte
   const { browser, page } = await open(1280, solved);
   await page.waitForSelector('#tmh .tmh-ring');
   const t = await page.textContent('#tmh');
-  check(t.includes('You found the thief') && !(await page.$('#tmh .tmh-hc')) && t.includes('✓ Title 5'), 'solved');
+  check(t.includes('Case solved') && !(await page.$('#tmh .tmh-hl')) && t.includes('✓ Title 5'), 'solved');
   await browser.close();
 }
 const big = clone(base);

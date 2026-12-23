@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.18
+// @version      1.0.19
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.18';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.19';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -190,10 +190,9 @@
 #tmh .bar i{display:block;height:100%;background:#c9a227}
 #tmh .tmh-box{margin-top:10px}
 #tmh .tmh-tb{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
-#tmh .tmh-tbr{font-weight:normal;font-size:12px;color:#ddd}
 #tmh .tmh-in{padding:10px}
-#tmh .tmh-in,#tmh .tmh-story,#tmh .tmh-par,#tmh .note,#tmh .tmh-hc,#tmh .tmh-msg p{font-weight:normal;line-height:1.5;font-size:13px}
-#tmh .tmh-in b,#tmh .tmh-msg p b{font-weight:bold}
+#tmh .tmh-in,#tmh .tmh-story,#tmh .note{font-weight:normal}
+#tmh .tmh-in b{font-weight:bold}
 #tmh .tmh-top{display:flex;gap:14px;align-items:flex-start}
 #tmh .tmh-ring{flex:none}
 #tmh .tmh-main{flex:1;min-width:0}
@@ -205,12 +204,11 @@
 #tmh .tmh-seg i.d,#tmh .tmh-tbar i.d{background:#8dc63f}
 #tmh .tmh-seg i.n,#tmh .tmh-tbar i.n{background:#d7e24a}
 #tmh .tmh-chns{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin-top:6px;font-size:12px}
-#tmh .tmh-hrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:8px}
-#tmh .tmh-hc{background:rgba(0,0,0,.25);border-radius:5px;padding:8px;text-align:center;display:flex;flex-direction:column;gap:4px;align-items:center}
-#tmh .tmh-hpic{width:100%;min-height:44px;padding:4px 6px;border-radius:4px;background:rgba(0,0,0,.35);display:grid;place-items:center;font-size:18px}
 #tmh .tmh-price{color:#8dc63f;font-weight:bold}
 #tmh .tmh-htx{font-style:italic}
-#tmh .tmh-hpic.tmh-htx{font-size:13px;display:block;text-align:center}
+#tmh .tmh-hl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:5px 0;border-bottom:1px solid rgba(128,128,128,.25)}
+#tmh .tmh-hl:last-of-type{margin-bottom:6px}
+#tmh .tmh-hend{margin-left:auto;text-align:right}
 #tmh .tmh-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
 #tmh .tmh-tile{border-radius:5px;overflow:hidden;background:#1c1c1c;box-shadow:0 0 0 1px #000;color:#ddd}
 #tmh .tmh-img{position:relative;height:80px;display:grid;place-items:center;font-size:26px;background:linear-gradient(135deg,#2a2a2a,#161616)}
@@ -219,7 +217,7 @@
 #tmh .tmh-tbar i{flex:1;background:#333}
 #tmh .tmh-tt{background:linear-gradient(#3a3a3a,#262626);padding:6px 8px;font-weight:bold;color:#fff}
 #tmh .tmh-ta{padding:6px 8px 8px}
-@media (max-width:600px){#tmh .tmh-hrow{grid-template-columns:minmax(0,1fr)}#tmh .tmh-top{flex-direction:column;align-items:center}}
+@media (max-width:600px){#tmh .tmh-top{flex-direction:column;align-items:center}}
 `;
 
   function css() {
@@ -234,11 +232,11 @@
 
   function keyBox(msg) {
     return `<div class="sec"><div class="lab">Your Torn API key</div>
-<div class="mut">The game reads your name, property, faction and job, so the story is about you. A <b>Public</b> key is sufficient.
+<div class="mut">The story uses your name, property, faction and job. A <b>Public</b> key is sufficient.
 <a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noopener">Make a Public key here</a>.</div>
 <div class="row" style="margin-top:6px"><input id="tmh-key" maxlength="16" placeholder="16 letters and digits" autocomplete="off"><button class="go" data-act="key">Save</button></div>
 ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${removed ? '<div class="ok" style="margin-top:4px">Key removed.</div>' : ''}
-<div class="mut" style="margin-top:6px">The key stays in your userscript manager. The game server uses it only to read your own profile and does not keep it.</div></div>`;
+<div class="mut" style="margin-top:6px">The key stays in your script manager. The server reads only your profile and does not keep the key.</div></div>`;
   }
 
   function ownerBox() {
@@ -269,7 +267,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       if (k && i > show[k - 1] + 1) rows += '<tr class="gap"><td>...</td><td></td><td></td></tr>';
       rows += row(b[i], i);
     });
-    if (!b.length) rows = '<tr class="gap"><td colspan="3">Nobody found the thief yet.</td></tr>';
+    if (!b.length) rows = '<tr class="gap"><td colspan="3">Nobody solved the case yet.</td></tr>';
     return `<div class="tmh-lbw"><div class="tmh-lbh">Leaderboard</div><table class="tmh-lb"><thead><tr><th>Position</th><th>Player</th><th>Finished</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
@@ -308,10 +306,9 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     sw.innerHTML = 'Developer mode: ' + (store.get('tmh.dev', false) ? '<b>ON</b>' : 'OFF');
   }
 
-  // ---- Game page (1.0.18): "Story first", the same layout on PC, phone and Torn PDA.
+  // ---- Game page (1.0.19): "Story first", the same layout on PC, phone and Torn PDA.
   // The look mixes three Torn pages: Missions (story panel, rewards row),
   // Crimes (picture tiles), Education (blue message, segment bars).
-  const STAGES = ['A small push to the right idea', 'The Torn page where the answer is', 'The answer'];
   const who = () => `<a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a>`;
   // All cases in one list: demo, past cases, this week, the next case.
   function caseItems() {
@@ -343,7 +340,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     const p = pars(c);
     if (!p.length) return '';
     if (p.length === 1) return `<div class="tmh-story">${par(p[0])}</div>`;
-    return `<div class="tmh-story"><details class="tmh-old"><summary>Earlier story (${p.length - 1} parts)</summary>${p.slice(0, -1).map(par).join('')}</details>${par(p[p.length - 1])}</div>`;
+    return `<div class="tmh-story"><details class="tmh-old"><summary>Previous story (${p.length - 1})</summary>${p.slice(0, -1).map(par).join('')}</details>${par(p[p.length - 1])}</div>`;
   }
   function stepHead(c) {
     const cur = c.current;
@@ -352,9 +349,9 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
   // The clue, the suspect cards, the answer box (or the suspect buttons), and the result of the last answer.
   function stepBox(c, head = true) {
     if (c.status === 'closed') return `<div class="tmh-lab2">Case closed: the solution</div><ol>${c.solution.map((s) => `<li>${esc(s.label)}: <b>${esc(s.answer)}</b></li>`).join('')}</ol>`;
-    if (c.doneAt) return `<div class="ok">You found the thief${c.place ? ': place ' + c.place : ''}.</div>`;
+    if (c.doneAt) return `<div class="ok">Case solved${c.place ? '. Place ' + c.place : ''}.</div>`;
     const cur = c.current;
-    if (cur.locked) return `<div class="mut">${stepHead(c)}</div><div>The next chapter opens ${day(cur.opensAt)}. In <b class="tmh-cd" data-t="${cur.opensAt}">${clock(cur.opensAt)}</b></div>`;
+    if (cur.locked) return `<div class="mut">${stepHead(c)}</div><div>Next chapter: ${day(cur.opensAt)}. In <b class="tmh-cd" data-t="${cur.opensAt}">${clock(cur.opensAt)}</b></div>`;
     let st = `${head ? `<div class="mut">${stepHead(c)}</div>` : ''}<div class="note">${linked(cur.note)}</div>`;
     (cur.cards || []).forEach((k) => (st += `<div class="card"><b>${esc(k.name)}</b>: ${esc(k.text)}</div>`));
     const wait = c.waitUntil && c.waitUntil > Date.now();
@@ -366,11 +363,11 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
   }
   const playing = (c) => !c.doneAt && c.status !== 'closed';
   function timeLine(c) {
-    if (c.status === 'demo') return 'Demo case: all chapters are open, hints are free and there is no leaderboard.';
-    if (c.status === 'replay') return 'Replay: all chapters are open. Replays are not on the leaderboard.';
+    if (c.status === 'demo') return 'Demo case: free hints, no leaderboard.';
+    if (c.status === 'replay') return 'Replay: not on the leaderboard.';
     if (c.status === 'open' && !c.doneAt) return `Time left: <b class="tmh-cd" data-t="${c.closes}">${clock(c.closes)}</b>`;
-    if (c.status === 'open') return 'The case closes ' + day(c.closes) + '.';
-    return 'This case is closed.';
+    if (c.status === 'open') return 'Case closes: ' + day(c.closes) + '.';
+    return 'Case closed.';
   }
   // Short text for the title bar: the long text would wrap on a phone.
   function barLine(c) {
@@ -384,32 +381,31 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     (c.hints || []).forEach((x) => (got[x.tier] = x.text));
     return { got, next: c.nextHint ? c.nextHint.tier : 0, bal: (S && S.balance) || 0, free: !!c.demo };
   }
-  const xanaxLine = () => `<div class="mut">Send Xanax to ${who()} with the message <code class="tmh-code">mystery hunt minigame</code>. 1 Xanax = 1 hint credit, in approximately 5 minutes. Without a message, the transaction is considered a gift and will be greatly appreciated. Xanax that you do not spend stays in your balance for the next steps and cases.</div>`;
+  const xanaxLine = () => `<div class="mut">Send Xanax to ${who()} with the message <code class="tmh-code">mystery hunt minigame</code>. 1 Xanax = 1 hint credit. Xanax without this message is a gift.</div>`;
   const blackBox = (title, inner, right, cls) => `<div class="tmh-box ${cls || ''}"><div class="title-black top-round tmh-tb"><span>${title}</span>${right ? `<span class="tmh-tbr">${right}</span>` : ''}</div><div class="cont bottom-round cont-gray tmh-in">${inner}</div></div>`;
-  // Missions "Available Rewards" row: one card for each hint.
+  // Hints: one row for each hint, as the rows of the Missions rewards list.
   function hintRow(c) {
     const h = hintState(c);
-    const cards = STAGES.map((what, i) => {
-      const t = i + 1;
-      let body;
-      if (t in h.got) body = `<div class="tmh-hpic tmh-htx">${linked(h.got[t])}</div>`;
-      else if (t === h.next) body = `<div class="tmh-hpic">🔒</div><button class="go" data-act="buy"${(!h.free && h.bal < t) || busy ? ' disabled' : ''}>${h.free ? 'Open' : 'Buy'}</button>`;
-      else body = `<div class="tmh-hpic off">🔒</div><div class="mut">Opens after Hint ${t - 1}.</div>`;
-      return `<div class="tmh-hc"><b>Hint ${t}</b><div class="mut">${what}</div><div class="tmh-price">${h.free ? 'free' : t + 'x Xanax'}</div>${body}</div>`;
+    const rows = [1, 2, 3].map((t) => {
+      let end;
+      if (t in h.got) end = `<span class="tmh-htx">${linked(h.got[t])}</span>`;
+      else if (t === h.next) end = `<button class="go" data-act="buy"${(!h.free && h.bal < t) || busy ? ' disabled' : ''}>${h.free ? 'Open' : 'Buy'}</button>`;
+      else end = '<span class="mut">🔒</span>';
+      return `<div class="tmh-hl"><b>Hint ${t}</b><span class="tmh-price">${h.free ? 'Free' : t + 'x Xanax'}</span><span class="tmh-hend">${end}</span></div>`;
     }).join('');
-    return blackBox('Hints for this step', `<div class="tmh-hrow">${cards}</div>${h.free ? '' : xanaxLine()}`, h.free ? 'Demo: free' : `Hint balance: ${h.bal}x Xanax`);
+    return blackBox('Hints', rows + (h.free ? '' : xanaxLine()), h.free ? '' : `Balance: ${h.bal}x Xanax`);
   }
   // Crimes-style tiles: one for each case except the one on screen.
   function caseTiles(items) {
     const tile = (it) => {
       let act = '';
-      if (it.soon) act = `<div class="mut">Opens ${day(it.soon)}.</div>`;
-      else if (it.lock) act = `<div class="mut">Send ${money(S.unlockPrice || 2000000)} with the text <b>minigame case ${it.no}</b>.</div>`;
+      if (it.soon) act = `<div class="mut">Opens: ${day(it.soon)}</div>`;
+      else if (it.lock) act = '<div class="mut">🔒 Locked</div>';
       else act = `<button class="go" data-act="play" data-v="${esc(it.id)}">${it.x && it.x.step ? 'Continue' : 'Play'}</button>`;
       const x = it.x || {};
       return `<div class="tmh-tile${it.lock ? ' off' : ''}"><div class="tmh-img">${it.lock ? '🔒' : '🔍'}<span class="tmh-badge">${esc(it.sub)}</span></div><div class="tmh-tbar">${segs(x.step || 0, x.total || 10, -1)}</div><div class="tmh-tt">${esc(it.name)}: ${esc(it.title)}</div><div class="tmh-ta">${act}</div></div>`;
     };
-    const unlock = (S.past || []).length ? `<div class="mut" style="margin-top:8px">Send <b>${money(S.unlockPrice || 2000000)}</b> to ${who()} with the text <b>minigame case X</b> (X is the case number) to unlock a past case. A paid case opens approximately 5 minutes after the payment, with all chapters open. Hints stay paid. If the amount or the text is incorrect, the case stays closed and there is no refund.</div>` : '';
+    const unlock = (S.past || []).length ? `<div class="mut" style="margin-top:8px">To unlock a past case, send <b>${money(S.unlockPrice || 2000000)}</b> to ${who()} with the text <b>minigame case X</b> (X = case number). Incorrect amount or text: no unlock, no refund.</div>` : '';
     return `<div class="tmh-tiles">${items.map(tile).join('')}</div>${unlock}`;
   }
   // Education-style bar: one segment for each step, with the chapter names under it.
@@ -432,9 +428,9 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
   // The story panel with the ring on top, the step bar, the hint cards, the leaderboard, the other cases.
   function pcView(c) {
     const items = caseItems();
-    const info = c.status === 'open' && !c.doneAt ? '' : `<div class="mut" style="margin-bottom:6px">${timeLine(c)}</div>`;
+    const info = (c.status === 'open' && !c.doneAt) || c.status === 'demo' ? '' : `<div class="mut" style="margin-bottom:6px">${timeLine(c)}</div>`;
     let h = blackBox(esc(c.title), `<div class="tmh-top">${ring(c, 120)}<div class="tmh-main">${info}${storyBox(c)}<hr class="tmh-hr">${stepBox(c)}</div></div>`, barLine(c), 'tmh-panel');
-    h += blackBox('Progress', stepBar(c), `${c.step} of ${c.total} steps solved`);
+    h += blackBox('Progress', stepBar(c), `${c.step}/${c.total}`);
     if (playing(c) && c.current && !c.current.locked) h += hintRow(c);
     if (!c.demo && c.board) h += boardBox(c);
     const others = items.filter((it) => it.id !== replay);
@@ -443,7 +439,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
   }
   function gameView() {
     const c = S.case;
-    if (!c) return infoMsg(S.next ? `No case is open. Next case: <b>${esc(S.next.title)}</b>, ${day(S.next.start)}.` : 'The next case is not ready yet.') + blackBox('Cases', caseTiles(caseItems()));
+    if (!c) return infoMsg(S.next ? `No open case. Next case: <b>${esc(S.next.title)}</b>, ${day(S.next.start)}.` : 'No open case.') + blackBox('Cases', caseTiles(caseItems()));
     return pcView(c);
   }
 
@@ -539,7 +535,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     const idHad = idBox && document.activeElement === idBox;
     let b = '';
     if (!store.get(KEY, '')) b = keyBox(err);
-    else if (!S) b = err ? `<div class="bad">${esc(err)}</div><div class="sec mut" style="margin-top:6px"><a href="#" data-act="newkey">Change key</a> · <a href="#" data-act="delkey">Remove key</a></div>` : '<div class="mut">Loading the case...</div>';
+    else if (!S) b = err ? `<div class="bad">${esc(err)}</div><div class="sec mut" style="margin-top:6px"><a href="#" data-act="newkey">Change key</a> · <a href="#" data-act="delkey">Remove key</a></div>` : '<div class="mut">Loading...</div>';
     else {
       if (S.dev && store.get('tmh.dev', false)) b += devBox();
       if (S.owner && !S.ownerReady) b += ownerBox();
@@ -652,7 +648,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       } else if (what === 'buy') {
         const r = await http('POST', '/hint', { case: replay });
         if (r.error) flash = `<span class="bad">${esc(r.error)}</span>`;
-        else flash = `<span class="ok">Hint ${r.tier} open.</span>`;
+        else flash = `<span class="ok">Hint ${r.tier} is open.</span>`;
       } else if (what === 'answer' || what === 'pick') {
         ansFocus = what === 'answer'; // after Send or Enter, the cursor goes back into the answer box
         const v = what === 'pick' ? val : (document.getElementById('tmh-ans').value || '').trim();
