@@ -265,3 +265,27 @@ test("state sends the chapters reached so far with step subtitles; a solved case
   assert.deepEqual(s.case.chapters.map((c) => c.title), ["The Shelf", "The Tool"]);
   assert.deepEqual(s.case.chapters[1].steps, ["2A"]); // no subtitle: the label
 });
+
+test("the demo case: all chapters open, free hints, no leaderboard; Home facts for the weekly case", async () => {
+  const { env } = setup(-1000);
+  env.DB.raw.prepare("INSERT INTO cases (id, start, data) VALUES (?, ?, ?)").run("demo", 0, JSON.stringify({ ...CASE, title: "Demo", demo: true }));
+  let s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.equal(s.case.id, "c1"); // the demo is never the weekly case
+  assert.equal(s.demo.title, "Demo");
+  assert.equal(s.demo.status, "demo");
+  assert.equal(s.live.id, "c1");
+  assert.equal(s.live.open, 1);
+  s = await call(env, "GET", "/state?case=demo", "aaaaaaaaaaaaaaaa");
+  assert.equal(s.case.status, "demo");
+  assert.equal(s.case.demo, true);
+  assert.deepEqual(s.case.nextHint, { tier: 1, price: 0 });
+  const h = await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", { case: "demo" });
+  assert.equal(h.ok, true); // free: the balance is 0
+  await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "super store", case: "demo" });
+  await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "personal computer", case: "demo" });
+  s = await call(env, "GET", "/state?case=demo", "aaaaaaaaaaaaaaaa");
+  assert.equal(s.case.current.locked, false); // chapter 2 is open in the demo on day 1
+  assert.deepEqual(s.case.board, []);
+  s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.equal(s.case.step, 0); // the weekly case progress is separate
+});

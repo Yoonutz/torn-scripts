@@ -104,7 +104,9 @@ async function player(env, key, now, fetcher) {
 async function cases(env, now, pid = null) {
   const tester = pid != null && (await isDev(env, pid));
   const seen = (r) => {
-    const t = JSON.parse(r.data).testers;
+    const d = JSON.parse(r.data);
+    if (d.demo) return false; // the demo case is never the weekly case
+    const t = d.testers;
     return !Array.isArray(t) || tester || t.includes(pid);
   };
   const past = (await env.DB.prepare("SELECT id, start, data FROM cases WHERE start <= ? ORDER BY start DESC LIMIT 20").bind(now).all()).results || [];
@@ -124,17 +126,32 @@ async function unlocked(env, caseId, pid) {
 // The case this request is about: a replay of an unlocked closed case (want), else the normal case.
 async function pick(env, me, now, want) {
   const { cur, next } = await cases(env, now, me.id);
+  if (want === DEMO) {
+    const r = parseRow(await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(DEMO).first());
+    if (r) return { cur: r, next, replay: true, demo: true, live: cur };
+  }
   if (want && caseNo(want)) {
     const r = parseRow(await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(want).first());
-    if (r && caseClock(r.start, now).status === "closed" && (await unlocked(env, r.id, me.id))) return { cur: r, next, replay: true };
+    if (r && caseClock(r.start, now).status === "closed" && (await unlocked(env, r.id, me.id))) return { cur: r, next, replay: true, live: cur };
   }
-  return { cur, next, replay: false };
+  return { cur, next, replay: false, live: cur };
 }
 
+// The demo case: always open, all chapters open, free hints, no leaderboard. It shows how the game works.
+export const DEMO = "demo";
 // A replay has all chapters open and no end.
 function clockOf(c, now, replay) {
+  if (c.data && c.data.demo) return { status: "demo", open: 99, closes: 0, nextOpen: 0 };
   const k = caseClock(c.start, now);
   return replay ? { status: "replay", open: 99, closes: k.closes, nextOpen: 0 } : k;
+}
+
+// Short facts of a case for the Home page: the player's progress and, for the weekly case, the chapters open now.
+async function summary(env, c, me, now) {
+  if (!c) return null;
+  const k = clockOf(c, now, false);
+  const pr = await progress(env, c.id, me.id);
+  return { id: c.id, no: caseNo(c.id), title: c.data.title, status: k.status, start: c.start, closes: k.closes, open: Math.min(k.open, 5), nextOpen: k.nextOpen, step: pr.step, total: flatSteps(c.data).length, doneAt: pr.done_at || null };
 }
 
 // Closed public cases, newest first, with the player's unlock state.
@@ -167,7 +184,7 @@ async function board(env, caseId, closes, viewer = 0, owner = false) {
 }
 
 export async function state(env, me, now, want = "") {
-  const { cur, next, replay } = await pick(env, me, now, want);
+  const { cur, next, replay, demo, live } = await pick(env, me, now, want);
   const devOn = await isDev(env, me.id);
   const isOwner = String(me.id) === String(env.OWNER);
   if (replay) await env.DB.prepare("INSERT INTO active (player, case_id) VALUES (?, ?) ON CONFLICT(player) DO UPDATE SET case_id = excluded.case_id").bind(me.id, cur.id).run();
@@ -184,13 +201,17 @@ export async function state(env, me, now, want = "") {
     dev: devOn ? DEV : undefined,
     devs: isOwner ? await devList(env) : undefined,
     past: await past(env, me, now),
+    // Home page: the demo case, the weekly case and the start of the next one.
+    demo: await summary(env, parseRow(await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(DEMO).first()), me, now),
+    live: await summary(env, live, me, now),
   };
   if (!cur) return out;
   const steps = flatSteps(cur.data);
   const clock = clockOf(cur, now, replay);
   const pr = await progress(env, cur.id, me.id);
   const c = { no: caseNo(cur.id), id: cur.id, title: cur.data.title, status: clock.status, start: cur.start, closes: clock.closes, nextOpen: clock.nextOpen, total: steps.length, step: pr.step, waitUntil: pr.wait_until > now ? pr.wait_until : 0 };
-  c.board = await board(env, cur.id, clock.closes, me.id, devOn);
+  c.board = demo ? [] : await board(env, cur.id, clock.closes, me.id, devOn);
+  if (demo) c.demo = true;
   c.tale = tale(cur.data, pr.step, !!pr.done_at, me.slots);
   // The chapters reached so far: title and step subtitles (solved steps and the open step). Nothing past them,
   // so a locked chapter or step gives nothing away. A solved case shows all of them.
@@ -223,7 +244,7 @@ export async function state(env, me, now, want = "") {
     if (prev && prev.step.line) c.story = fill(prev.step.line, me.slots);
     const got = await bought(env, cur.id, me.id, pr.step);
     c.hints = got.map((t) => ({ tier: t, text: fill((s.step.hints || [])[t - 1], me.slots) }));
-    c.nextHint = got.length < PRICES.length ? { tier: got.length + 1, price: PRICES[got.length] } : null;
+    c.nextHint = got.length < PRICES.length ? { tier: got.length + 1, price: demo ? 0 : PRICES[got.length] } : null;
   }
   out.case = c;
   return out;
@@ -312,13 +333,20 @@ async function balanceOf(env, pid) {
 
 // Buy the next hint of the current step with the Xanax balance: 1, 2 or 3 Xanax.
 export async function buyHint(env, me, want, now) {
-  const { cur, replay } = await pick(env, me, now, want || "");
+  const { cur, replay, demo } = await pick(env, me, now, want || "");
   if (!cur) return { error: "No case is open." };
   const clock = clockOf(cur, now, replay);
   if (clock.status !== "open" && !replay) return { error: "This case is closed." };
   const steps = flatSteps(cur.data);
   const pr = await progress(env, cur.id, me.id);
   if (pr.done_at || pr.step >= steps.length) return { error: "You solved this case." };
+  if (demo) {
+    // Demo hints are free: they only show how hints work.
+    const got = await bought(env, cur.id, me.id, pr.step);
+    if (got.length >= PRICES.length) return { error: "All 3 hints are open." };
+    await env.DB.prepare("INSERT OR IGNORE INTO hints (case_id, player, step, tier, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, me.id, pr.step, got.length + 1, now).run();
+    return { ok: true, tier: got.length + 1, balance: await balanceOf(env, me.id) };
+  }
   if (steps[pr.step].chapter >= clock.open) return { error: "This chapter is not open yet." };
   const got = await bought(env, cur.id, me.id, pr.step);
   if (got.length >= PRICES.length) return { error: "All 3 hints are open." };
