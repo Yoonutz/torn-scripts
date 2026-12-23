@@ -11,16 +11,16 @@ const SCRIPT = readFileSync(resolve(here, '../torn-mystery-hunt.user.js'), 'utf8
 const shots = process.argv.includes('--shots');
 const now = Date.now();
 const base = {
-  player: { id: 123, name: 'Alex' }, owner: false, ownerReady: true, prices: [250000, 500000, 1000000], next: null,
+  player: { id: 123, name: 'Alex' }, unlockPrice: 2000000, past: [{ id: 'c001', no: 1, title: 'Old One', start: 1, unlocked: false }, { id: 'c002', no: 2, title: 'Old Two', start: 1, unlocked: true }], owner: false, ownerReady: true, prices: [1, 2, 3], next: null,
   case: { id: 'c001', title: 'The Potato Camera', status: 'open', start: now - 3600e3, closes: now + 5 * 86400e3, nextOpen: now + 20 * 3600e3, total: 10, step: 2, waitUntil: 0,
     board: [{ id: 1, name: 'Sherlock', at: now - 600e3, hints: 0 }, { id: 2, name: 'Watson', at: now - 300e3, hints: 2 }],
-    story: 'Correct. But the thief gave the computer back the next day.',
+    intro: 'Alex, a thief broke in. Find the thief before the case closes.', story: 'Correct. But the thief gave the computer back the next day.', tale: ['Alex, a thief broke in.', 'Chapter one story.', 'Chapter two story.'],
     current: { label: '2A', chapter: 2, title: 'The Tool', locked: false, opensAt: now - 1, note: 'Your Night Owls saw a small lens near the door. Which item from the Super Store has a lens?' },
-    hints: [{ tier: 1, text: 'A lens is part of a camera.' }], nextHint: { tier: 2, price: 500000 } } };
+    hints: [{ tier: 1, text: 'A lens is part of a camera.' }], nextHint: { tier: 2, price: 2 } } };
 const reveal = JSON.parse(JSON.stringify(base));
 Object.assign(reveal.case.current, { label: '5A', chapter: 5, title: 'The Reveal', note: 'Three suspects. Pick the one that matches all clues: the camera, the potato and the mask.', options: ['Vex', 'Mira', 'Dax'],
   cards: [{ name: 'Vex', text: 'Films all things. Says his photos look like potatoes. Buys masks at the Pharmacy.' }, { name: 'Mira', text: 'Grows potatoes. Hates cameras. Shops at the Super Store.' }, { name: 'Dax', text: 'Sells cameras. Never wears a mask.' }] });
-reveal.case.step = 8; reveal.case.hints = []; reveal.case.nextHint = { tier: 1, price: 250000 };
+reveal.case.step = 8; reveal.case.hints = []; reveal.case.nextHint = { tier: 1, price: 1 };
 
 const fails = [];
 const check = (ok, msg) => { if (!ok) fails.push(msg); };
@@ -29,10 +29,12 @@ async function run(width, state, name, flow) {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: shots ? 2 : 1 });
   await page.exposeFunction('__srv', (method, url, data) => {
+    (globalThis.__urls = globalThis.__urls || []).push(url + ' ' + (data || ''));
     if (url.endsWith('/answer')) return JSON.stringify(JSON.parse(data).answer.toLowerCase() === 'spy camera' ? { correct: true, line: 'x' } : { correct: false });
     return JSON.stringify(state);
   });
-  await page.setContent('<html><head></head><body style="margin:0;background:#191919;height:900px"><div style="color:#888;padding:20px;font:14px Arial">Torn page</div></body></html>');
+  await page.route('https://www.torn.com/x.php', (r) => r.fulfill({ contentType: 'text/html', body: '<html><head></head><body style="margin:0;background:#191919;height:900px"><div style="color:#888;padding:20px;font:14px Arial">Torn page</div><div class="header"><h2>Lists</h2></div><div id="nav-friends_list"><div><a href="#"><span class="svgIconWrap"><svg></svg></span><span class="linkName">Friends</span></a></div></div></body></html>' }));
+  await page.goto('https://www.torn.com/x.php');
   await page.evaluate(() => {
     window.__gm = { 'tmh.key': 'aaaaaaaaaaaaaaaa' };
     window.GM_getValue = (k, d) => (k in __gm ? __gm[k] : d);
@@ -40,7 +42,7 @@ async function run(width, state, name, flow) {
     window.GM_xmlhttpRequest = (o) => window.__srv(o.method, o.url, o.data || null).then((t) => o.onload({ status: 200, responseText: t }));
   });
   await page.addScriptTag({ content: SCRIPT });
-  await page.click('#tmh-btn');
+  await page.click('#nav-tmh a');
   await page.waitForSelector('#tmh .note');
   const sizes = await page.evaluate(() => [...document.querySelectorAll('#tmh, #tmh *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible').map((e) => e.className || e.tagName));
   check(sizes.length === 0, `${name}@${width}: horizontal overflow in ${sizes.join(',')}`);
@@ -56,12 +58,71 @@ async function run(width, state, name, flow) {
 
 await run(1280, base, 'step', async (page) => {
   const txt = await page.textContent('#tmh');
-  check(txt.includes('Hint 1: A lens is part of a camera.'), 'bought hint text missing');
-  check(txt.includes('send $500k'), 'next hint price missing');
-  check(txt.includes('minigame hint'), 'hint text missing');
+  check(txt.includes('A lens is part of a camera.') && txt.includes('Hint 3: 3x Xanax for the answer.'), 'hint lines missing');
+  check(txt.includes('Time left:'), 'Time left line missing');
+  const chs = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-ch')].map((l) => l.textContent.trim().slice(0, 40)));
+  check(chs[0].startsWith('▸ ✓ Chapter 1 · Solved') && chs[1].startsWith('▾ Chapter 2: The Tool · Step 2A') && chs.slice(2).every((x) => x === '🔒 Chapter ' + x.slice(11, 12) + ' · Locked'), 'chapters: ' + JSON.stringify(chs));
+  check(!chs.some((x) => /opens|your time|in \d/.test(x)), 'locked chapter gives a time away');
+  await page.click('#tmh .tmh-tog[data-v="1"]');
+  check((await page.textContent('#tmh .tmh-ch')).includes('Chapter one story.'), 'chapter 1 did not expand');
+  await page.click('#tmh .tmh-tog[data-v="1"]');
+  await page.click('#tmh .tmh-tog[data-v="2"]');
+  check(!(await page.$('#tmh-ans')), 'chapter 2 did not collapse');
+  await page.click('#tmh .tmh-tog[data-v="2"]');
+  check(await page.evaluate(() => [...document.querySelectorAll('#tmh .note a')].some((x) => x.textContent === 'Super Store' && x.href === 'https://www.torn.com/city.php')), 'Super Store link missing');
+  check(/Watson finished .+?\d\d:\d\d your time \(\d\d:\d\d TCT\), 2 hints/.test(txt.replace(/\s+/g, ' ')), 'board finish time missing');
+  const pars = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-par')].map((e) => e.textContent));
+  check(pars.length === 3 && pars[1] === 'Chapter one story.', 'story paragraphs: ' + JSON.stringify(pars));
+  check(!txt.includes('gave the computer back'), 'old step line shown with a tale');
+  check(!txt.includes('$500k') && !txt.includes('minigame hint'), 'old cash hint text');
+  check(txt.includes('Remove key'), 'Remove key link missing');
+  check(txt.includes('send $2m to KamiRen with the text minigame case 1'), 'unlock text missing');
+  await page.click('#tmh [data-act="play"]');
+  await page.waitForTimeout(300);
+  check(globalThis.__urls.some((u) => u.includes('/state?case=c002')), 'Play did not ask for the replay');
+  await page.click('#tmh [data-act="answer"]').catch(() => {});
+  const cd1 = await page.textContent('#tmh .tmh-cd');
+  await page.waitForFunction((a) => document.querySelector('#tmh .tmh-cd').textContent !== a, cd1, { timeout: 3000 }).catch(() => {});
+  const cd2 = await page.textContent('#tmh .tmh-cd');
+  check(/^4d 23h 59m \d+s$/.test(cd1) && cd1 !== cd2, `countdown not ticking: ${cd1} / ${cd2}`);
+  check(txt.includes('write for minigame in the message box') && txt.includes('Hint 2: 2x Xanax for the Torn page where the answer is.'), 'hint text missing');
+  const labs = await page.evaluate(() => [...document.querySelectorAll('#tmh .sec')].map((e) => (e.classList.contains('story') || e.querySelector('.info-msg') ? 'Story' : ((e.querySelector('.lab, .title-black') || {}).textContent || '').split(':')[0].trim())));
+  // A new Torn page shows the saved case at once, before the server answers (3 s late here).
+  const gm = await page.evaluate(() => __gm);
+  await page.goto('https://www.torn.com/x.php');
+  await page.evaluate((g) => {
+    window.__gm = g;
+    window.GM_getValue = (k, d) => (k in __gm ? __gm[k] : d);
+    window.GM_setValue = (k, v) => { __gm[k] = v; };
+    window.GM_xmlhttpRequest = (o) => setTimeout(() => window.__srv(o.method, o.url, o.data || null).then((t) => o.onload({ status: 200, responseText: t })), 3000);
+  }, gm);
+  await page.addScriptTag({ content: SCRIPT });
+  const t0 = Date.now();
+  await page.click('#nav-tmh a');
+  await page.waitForSelector('#tmh .note', { timeout: 1000 }).catch(() => {});
+  check(Date.now() - t0 < 1000 && !(await page.textContent('#tmh')).includes('Loading the case'), 'new page open is not instant');
+  await page.waitForTimeout(3500);
+  check((await page.textContent('#tmh')).includes('Hint 3: 3x Xanax'), 'refresh after the instant open failed');
+  console.log('order:', labs.join(' | '));
+  check(await page.evaluate(() => !!(__gm['tmh.cache'] && __gm['tmh.cache'].live.case)), 'case not saved for an instant open');
+  check(labs.slice(0, 6).join('|') === 'Case|Story|Chapters|Hints|Leaderboard|Closed cases', 'order: ' + labs.join('|'));
+  // The answer box keeps focus, text and cursor when the panel refreshes.
+  await page.click('#tmh-ans');
+  await page.keyboard.type('Spy Cam');
+  await page.evaluate(() => { const a = document.getElementById('tmh-ans'); a.setSelectionRange(3, 3); a.dataset.old = '1'; });
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForFunction(() => !document.getElementById('tmh-ans').dataset.old, null, { timeout: 8000 });
+  const f = await page.evaluate(() => { const a = document.getElementById('tmh-ans'); return [document.activeElement === a, a.value, a.selectionStart]; });
+  check(f[0] && f[1] === 'Spy Cam' && f[2] === 3, 'answer box lost focus on refresh: ' + JSON.stringify(f));
   await page.fill('#tmh-ans', 'RS232 Cable');
   await page.click('#tmh [data-act=answer]');
   await page.waitForFunction(() => document.getElementById('tmh').textContent.includes('Not correct'));
+  check(await page.evaluate(() => document.activeElement && document.activeElement.id === 'tmh-ans'), 'answer box not focused after Send');
+  if (!shots) {
+    await page.click('#tmh [data-act="delkey"]');
+    const after = await page.evaluate(() => ({ key: __gm['tmh.key'], txt: document.getElementById('tmh').textContent }));
+    check(after.key === '' && after.txt.includes('Key removed.') && !!(await page.$('#tmh-key')), 'Remove key did not erase the key');
+  }
 });
 await run(390, base, 'step');
 await run(1280, reveal, 'reveal', async (page) => {
@@ -69,5 +130,21 @@ await run(1280, reveal, 'reveal', async (page) => {
   check((await page.locator('#tmh button.opt').count()) === 3, 'suspect buttons missing');
 });
 await run(390, reveal, 'reveal');
+const devState = JSON.parse(JSON.stringify(base));
+devState.dev = [{ act: 'hint', label: 'Open the next hint (free)' }];
+await run(1280, devState, 'dev', async (page) => {
+  check(!(await page.$('#tmh [data-act="dev"]')), 'dev buttons show while dev mode is off');
+  await page.click('#tmh-devsw');
+  await page.click('#tmh [data-act="dev"]');
+  await page.waitForTimeout(300);
+  check(globalThis.__urls.some((u) => u.includes('/dev') && u.includes('"act":"hint"')), 'dev button did not call /dev');
+});
+const big = JSON.parse(JSON.stringify(base));
+big.case.board = Array.from({ length: 20 }, (_, i) => ({ id: i === 11 ? 123 : 1000 + i, name: 'P' + (i + 1), at: Date.now() - (20 - i) * 60e3, hints: 0 }));
+await run(1280, big, 'board', async (page) => {
+  const rows = await page.evaluate(() => [...[...document.querySelectorAll('#tmh .lab, #tmh .title-black')].find((e) => e.textContent === 'Leaderboard').parentElement.querySelectorAll('li')].map((l) => l.textContent.split(' finished')[0].trim()));
+  check(rows.join('|') === '🥇 P1|🥈 P2|🥉 P3|#4 P4|#5 P5|...|#12 P12|...|#20 P20', 'board rows: ' + rows.join('|'));
+});
+await run(1280, base, 'nodev', async (page) => check(!(await page.$('#tmh-devsw')), 'dev switch shows for a normal player'));
 if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }
 console.log('panel: OK');
