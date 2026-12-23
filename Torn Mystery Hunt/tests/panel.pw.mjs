@@ -95,9 +95,18 @@ await run(1280, base, 'step', async (page) => {
   console.log('order:', labs.join(' | '));
   check(await page.evaluate(() => !!(__gm['tmh.cache'] && __gm['tmh.cache'].live.case)), 'case not saved for an instant open');
   check(labs.slice(0, 6).join('|') === 'Case|Story|Chapter 2|Hints|Chapters|Winner board', 'order: ' + labs.join('|'));
+  // The answer box keeps focus, text and cursor when the panel refreshes.
+  await page.click('#tmh-ans');
+  await page.keyboard.type('Spy Cam');
+  await page.evaluate(() => { const a = document.getElementById('tmh-ans'); a.setSelectionRange(3, 3); a.dataset.old = '1'; });
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await page.waitForFunction(() => !document.getElementById('tmh-ans').dataset.old, null, { timeout: 8000 });
+  const f = await page.evaluate(() => { const a = document.getElementById('tmh-ans'); return [document.activeElement === a, a.value, a.selectionStart]; });
+  check(f[0] && f[1] === 'Spy Cam' && f[2] === 3, 'answer box lost focus on refresh: ' + JSON.stringify(f));
   await page.fill('#tmh-ans', 'RS232 Cable');
   await page.click('#tmh [data-act=answer]');
   await page.waitForFunction(() => document.getElementById('tmh').textContent.includes('Not correct'));
+  check(await page.evaluate(() => document.activeElement && document.activeElement.id === 'tmh-ans'), 'answer box not focused after Send');
   if (!shots) {
     await page.click('#tmh [data-act="delkey"]');
     const after = await page.evaluate(() => ({ key: __gm['tmh.key'], txt: document.getElementById('tmh').textContent }));

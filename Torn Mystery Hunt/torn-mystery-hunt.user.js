@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.10
+// @version      1.0.11
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the winner board.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -28,6 +28,7 @@
   let tick = 0;
   let flash = '';
   let removed = false;
+  let ansFocus = false;
   let replay = '';
   let devMsg = ''; // id of a closed case the player replays (after a $2m unlock)
 
@@ -383,6 +384,9 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     mount(p);
     const typed = document.getElementById('tmh-ans');
     const keep = typed ? typed.value : '';
+    // A refresh rebuilds the panel: keep the answer box focused, with its text and cursor.
+    const had = typed && document.activeElement === typed;
+    const sel = had ? [typed.selectionStart, typed.selectionEnd] : null;
     let b = '';
     if (!store.get(KEY, '')) b = keyBox(err);
     else if (!S) b = err ? `<div class="bad">${esc(err)}</div><div class="sec mut" style="margin-top:6px"><a href="#" data-act="newkey">Change key</a> · <a href="#" data-act="delkey">Remove key</a></div>` : '<div class="mut">Loading the case...</div>';
@@ -401,6 +405,11 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     devSwitch();
     const t = document.getElementById('tmh-ans');
     if (t && keep) t.value = keep;
+    if (t && !t.disabled && (had || ansFocus)) {
+      t.focus({ preventScroll: true });
+      if (sel) t.setSelectionRange(sel[0], sel[1]);
+      ansFocus = false;
+    }
   }
 
   async function refresh() {
@@ -471,6 +480,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
         busy = false;
         return refresh();
       } else if (what === 'answer' || what === 'pick') {
+        ansFocus = what === 'answer'; // after Send or Enter, the cursor goes back into the answer box
         const v = what === 'pick' ? val : (document.getElementById('tmh-ans').value || '').trim();
         if (!v) return;
         const r = await http('POST', '/answer', { answer: v, case: replay });
