@@ -8,7 +8,7 @@
 //   ?case=<id> on /state and /answer: replay a closed case the player unlocked ($2m, "minigame case N")
 // Cron: every 5 minutes, reads the owner's events and opens paid hints.
 // Player keys are never stored: only a SHA-256 hash, to skip a Torn lookup for one day.
-import { DAY, CASE_DAYS, PRICES, UNLOCK_PRICE, normalize, isCorrect, parseCash, isHintText, unlockNo, caseNo, flatSteps, caseClock, rateGate, nextHint, fill } from "./game.mjs";
+import { DAY, CASE_DAYS, PRICES, UNLOCK_PRICE, normalize, isCorrect, parseCash, parseItem, isHintText, HINT_ITEM, unlockNo, caseNo, flatSteps, caseClock, rateGate, nextHint, fill } from "./game.mjs";
 
 const TORN = "https://api.torn.com/v2";
 const CORS = {
@@ -233,9 +233,13 @@ export async function poll(env, now, fetcher = fetch) {
   const done = [];
   for (const ev of events) {
     last = Math.max(last, ev.timestamp || 0);
-    const cash = parseCash(ev.event);
-    const no = cash ? unlockNo(cash.message) : 0;
-    if (!cash || (!no && !isHintText(cash.message))) continue;
+    // Hints: only Xanax with the text "for minigame". Replays: $2m with the text "minigame case N".
+    const it = parseItem(ev.event);
+    const xan = it && it.item === HINT_ITEM && isHintText(it.message) ? { amount: it.qty, from: it.from } : null;
+    const money = xan ? null : parseCash(ev.event);
+    const no = money ? unlockNo(money.message) : 0;
+    const cash = xan || (no ? money : null);
+    if (!cash) continue;
     const seen = await env.DB.prepare("SELECT 1 FROM payments WHERE event_id = ?").bind(ev.id).first();
     if (seen) continue;
     let result = "no open case";

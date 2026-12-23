@@ -1,7 +1,7 @@
 // Game rules without Cloudflare. Run: node --test "Torn Mystery Hunt/worker/test"
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalize, isCorrect, parseCash, isHintText, flatSteps, caseClock, rateGate, nextHint, fill, PRICES, DAY } from "../src/game.mjs";
+import { normalize, isCorrect, parseCash, parseItem, isHintText, flatSteps, caseClock, rateGate, nextHint, fill, PRICES, DAY } from "../src/game.mjs";
 
 const CASE = {
   title: "The Potato Camera",
@@ -31,9 +31,18 @@ test("parseCash reads Torn's money event", () => {
   assert.equal(parseCash("You finished 71st in the Docks race."), null);
 });
 
-test("isHintText needs the words minigame hint", () => {
-  assert.ok(isHintText("minigame hint"));
-  assert.ok(isHintText(" MiniGame  Hint. "));
+test("parseItem reads Torn's item event", () => {
+  const a = '<a href="https://www.torn.com/profiles.php?XID=7">Bo</a>';
+  assert.deepEqual(parseItem("You were sent some Xanax from " + a + " with the message: For Minigame"), { item: "Xanax", qty: 1, from: 7, name: "Bo", message: "For Minigame" });
+  assert.equal(parseItem("You were sent 3x Xanax from " + a).qty, 3);
+  assert.equal(parseItem("You were sent a Box of Medical Supplies from " + a).item, "Box of Medical Supplies");
+  assert.equal(parseItem("You were sent $5 from " + a), null);
+});
+
+test("isHintText needs the words for minigame, any case", () => {
+  assert.ok(isHintText("for minigame"));
+  assert.ok(isHintText(" FOR  Minigame. "));
+  assert.ok(!isHintText("minigame hint"));
   assert.ok(!isHintText("hint"));
   assert.ok(!isHintText(""));
 });
@@ -63,11 +72,11 @@ test("rateGate: more than 5 answers in a minute -> 1 minute wait", () => {
 });
 
 test("nextHint follows 1, 2, 3 and the amount must match", () => {
-  assert.deepEqual(nextHint([], 250000), { tier: 1, ok: true });
-  assert.deepEqual(nextHint([1], 500000), { tier: 2, ok: true });
-  assert.equal(nextHint([1], 250000).ok, false);
-  assert.equal(nextHint([1, 2, 3], 1000000).ok, false);
-  assert.deepEqual(PRICES, [250000, 500000, 1000000]);
+  assert.deepEqual(nextHint([], 1), { tier: 1, ok: true });
+  assert.deepEqual(nextHint([1], 2), { tier: 2, ok: true });
+  assert.equal(nextHint([1], 1).ok, false);
+  assert.equal(nextHint([1, 2, 3], 3).ok, false);
+  assert.deepEqual(PRICES, [1, 2, 3]);
 });
 
 test("fill puts the player's data in the text, with fallbacks", () => {
