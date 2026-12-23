@@ -99,7 +99,7 @@ async function common(page, name) {
   check(urls.some((u) => u.startsWith('POST') && u.includes('/unlock')) && urls.some((u) => u.includes('/state?case=c001')), 'Buy past case: ' + urls.slice(-3).join(' | '));
   await page.click('#tmh [data-act="copy"]');
   await page.waitForTimeout(100);
-  check((await page.textContent('#tmh')).includes('Copied.'), 'Copy message');
+  check((await page.textContent('#tmh')).includes('Message copied to clipboard'), 'Copy message');
   await page.click('#tmh [data-act="buy"]');
   await page.waitForTimeout(200);
   check(urls.some((u) => u.startsWith('POST') && u.includes('/hint')), 'Buy did not call /hint');
@@ -163,7 +163,8 @@ big.case.board = Array.from({ length: 20 }, (_, i) => ({ id: i === 11 ? 123 : 10
   const { browser, page } = await open(1280, big);
   await page.waitForSelector('#tmh .tmh-lb');
   const rows = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tbody tr')].map((r) => [...r.children].slice(0, 2).map((c) => c.textContent.trim()).join(' ').trim()));
-  check(rows.join('|') === '#1 🥇 P1|#2 🥈 P2|#3 🥉 P3|#4 P4|#5 P5|...|#12 P12|...|#20 P20', 'board rows: ' + rows.join('|'));
+  check(rows.join('|').replace(/ +/g, ' ') === '#1 P1|#2 P2|#3 P3|#4 P4|#5 P5|...|#12 P12|...|#20 P20' && (await page.locator('#tmh .tmh-lb td .tmh-ico svg').count()) === 3, 'board rows: ' + rows.join('|'));
+  check(!/[\u{1F300}-\u{1FAFF}\u2713\u2715\u25B6]/u.test(await page.textContent('#tmh')), 'emoji icon left in the game');
   await browser.close();
 }
 const devState = clone(base);
