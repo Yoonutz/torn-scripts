@@ -229,7 +229,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       return `<li class="off">🔒 ${head} Opens after Hint ${t - 1}.</li>`;
     }).join('');
     const who = `<a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a>`;
-    return `<div class="sec"><div class="lab">Hints</div><div class="mut">Send Xanax to ${who} with the message <code class="tmh-code">for minigame</code>. 1 Xanax = 1 hint credit, in approximately 5 minutes. Without a message, the transaction is considered a gift and will be greatly appreciated.</div><div class="tmh-bal">Hint balance: <b>${bal}x Xanax</b></div><ul class="chs">${rows}</ul><div class="mut">Hints open in sequence. Xanax that you do not spend stays in your balance for the next steps and cases.</div></div>`;
+    return `<div class="sec"><div class="lab">Hints</div><div class="mut">Send Xanax to ${who} with the message <code class="tmh-code">mystery hunt minigame</code>. 1 Xanax = 1 hint credit, in approximately 5 minutes. Without a message, the transaction is considered a gift and will be greatly appreciated.</div><div class="tmh-bal">Hint balance: <b>${bal}x Xanax</b></div><ul class="chs">${rows}</ul><div class="mut">Hints open in sequence. Xanax that you do not spend stays in your balance for the next steps and cases.</div></div>`;
   }
 
   // Leaderboard in the look of Torn's "Racing Leaderboards": a title bar, then Position | Player | Finished.
