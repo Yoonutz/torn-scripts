@@ -4,6 +4,7 @@
 //   GET  /state                        Authorization: ApiKey <player public key>; case, step, hints, board
 //   POST /answer   { answer }          same auth; checks one answer (more than 5 a minute -> 1 minute wait)
 //   POST /owner    { key }             owner only: saves the Limited key that reads hint payments
+//   POST /dev      { act, case }       owner only: developer tools (free hint, solve step, unlock all, reset)
 //   ?case=<id> on /state and /answer: replay a closed case the player unlocked ($2m, "minigame case N")
 // Cron: every 5 minutes, reads the owner's events and opens paid hints.
 // Player keys are never stored: only a SHA-256 hash, to skip a Torn lookup for one day.
@@ -133,7 +134,7 @@ async function bought(env, caseId, pid, step) {
 // The winner board counts only finishes before the case closed: replays are not on it.
 async function board(env, caseId, closes) {
   const r = await env.DB.prepare(
-    "SELECT p.player AS id, pl.name AS name, p.done_at AS at, (SELECT COUNT(*) FROM hints h WHERE h.case_id = p.case_id AND h.player = p.player) AS hints FROM progress p LEFT JOIN players pl ON pl.id = p.player WHERE p.case_id = ? AND p.done_at IS NOT NULL AND p.done_at < ? ORDER BY p.done_at ASC LIMIT 50",
+    "SELECT p.player AS id, pl.name AS name, p.done_at AS at, (SELECT COUNT(*) FROM hints h WHERE h.case_id = p.case_id AND h.player = p.player) AS hints FROM progress p LEFT JOIN players pl ON pl.id = p.player WHERE p.case_id = ? AND p.done_at IS NOT NULL AND p.done_at < ? AND NOT EXISTS (SELECT 1 FROM meta m WHERE m.k = 'dev:' || p.case_id || ':' || p.player) ORDER BY p.done_at ASC LIMIT 50",
   )
     .bind(caseId, closes)
     .all();
@@ -152,6 +153,7 @@ export async function state(env, me, now, want = "") {
     next: next ? { title: next.data.title, start: next.start } : null,
     case: null,
     unlockPrice: UNLOCK_PRICE,
+    dev: String(me.id) === String(env.OWNER) ? DEV : undefined,
     past: await past(env, me, now),
   };
   if (!cur) return out;
@@ -279,6 +281,55 @@ export async function poll(env, now, fetcher = fetch) {
   return { read: events.length, payments: done };
 }
 
+// Developer tools: only the owner's key passes. The script only shows what the server sends here.
+const DEV = [
+  { act: "hint", label: "Open the next hint (free)" },
+  { act: "solve", label: "Solve this step" },
+  { act: "unlock", label: "Unlock all closed cases" },
+  { act: "reset", label: "Reset my progress in this case" },
+];
+export async function dev(env, me, body, now) {
+  if (String(me.id) !== String(env.OWNER)) return { error: "Only the game owner can do this." };
+  const act = body && body.act;
+  if (act === "unlock") {
+    const list = await past(env, me, now);
+    for (const p of list) await env.DB.prepare("INSERT OR IGNORE INTO unlocks (case_id, player, at) VALUES (?, ?, ?)").bind(p.id, me.id, now).run();
+    return { ok: true, done: "Unlocked " + list.length + " closed case(s)." };
+  }
+  const { cur, replay } = await pick(env, me, now, (body && body.case) || "");
+  if (!cur) return { error: "No case." };
+  const steps = flatSteps(cur.data);
+  const pr = await progress(env, cur.id, me.id);
+  const mark = env.DB.prepare("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind("dev:" + cur.id + ":" + me.id, String(now));
+  if (act === "reset") {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM progress WHERE case_id = ? AND player = ?").bind(cur.id, me.id),
+      env.DB.prepare("DELETE FROM hints WHERE case_id = ? AND player = ?").bind(cur.id, me.id),
+      env.DB.prepare("DELETE FROM step_log WHERE case_id = ? AND player = ?").bind(cur.id, me.id),
+      env.DB.prepare("DELETE FROM meta WHERE k = ?").bind("dev:" + cur.id + ":" + me.id),
+    ]);
+    return { ok: true, done: "Progress reset." };
+  }
+  if (pr.done_at || pr.step >= steps.length) return { error: "You solved this case. Reset it first." };
+  if (act === "hint") {
+    const got = await bought(env, cur.id, me.id, pr.step);
+    if (got.length >= PRICES.length) return { error: "All 3 hints are open." };
+    await env.DB.batch([env.DB.prepare("INSERT OR IGNORE INTO hints (case_id, player, step, tier, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, me.id, pr.step, got.length + 1, now), mark]);
+    return { ok: true, done: "Hint " + (got.length + 1) + " open." };
+  }
+  if (act === "solve") {
+    const step = pr.step + 1;
+    const done = step >= steps.length ? now : null;
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO progress (case_id, player, step, done_at, wait_until) VALUES (?, ?, ?, ?, 0) ON CONFLICT(case_id, player) DO UPDATE SET step = excluded.step, done_at = excluded.done_at").bind(cur.id, me.id, step, done),
+      env.DB.prepare("INSERT OR IGNORE INTO step_log (case_id, player, step, at) VALUES (?, ?, ?, ?)").bind(cur.id, me.id, step, now),
+      mark,
+    ]);
+    return { ok: true, done: "Step " + steps[pr.step].label + " solved." };
+  }
+  return { error: "Unknown developer action." };
+}
+
 async function ownerKey(env, me, body, fetcher) {
   if (String(me.id) !== String(env.OWNER)) return fail(403, "Only the game owner can do this.");
   const key = body && typeof body.key === "string" ? body.key.trim() : "";
@@ -320,6 +371,7 @@ export default {
         const body = await req.json().catch(() => ({}));
         return json(await answer(env, me, body.answer, now, body.case || ""));
       }
+      if (req.method === "POST" && url.pathname === "/dev") return json(await dev(env, me, await req.json().catch(() => ({})), now));
       if (req.method === "POST" && url.pathname === "/owner") return ownerKey(env, me, await req.json().catch(() => ({})), fetcher);
       return fail(404, "Not found.");
     } catch (e) {
