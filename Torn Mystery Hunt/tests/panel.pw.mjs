@@ -82,6 +82,11 @@ async function common(page, name) {
   check((await page.textContent('#tmh')).includes('The receipt'), 'chapter 1 does not open');
   await page.click('#tmh [data-act="read"][data-v="0"]');
   check((await page.textContent('#tmh .tmh-tale')).includes('Chapter one story.'), 'Read does not show the step story');
+  await page.click('#tmh .tmh-old summary');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.click('#tmh [data-act="ch"][data-v="3"]'); // any click rebuilds the panel
+  check(await page.evaluate(() => document.querySelector('#tmh .tmh-old').open), 'Previous story closes after a rebuild');
+  await page.click('#tmh .tmh-old summary');
   check(await page.evaluate(() => [...document.querySelectorAll('#tmh .note a')].some((x) => x.textContent === 'Super Store')), 'Super Store link');
   const lb = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tr')].map((r) => [...r.children].map((c) => c.textContent.trim())));
   check(lb[0].join('|') === 'Position|Player|Finished' && lb[2][1] === 'Watson', 'leaderboard');

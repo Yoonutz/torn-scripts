@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.29
+// @version      1.0.30
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.29';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.30';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -38,6 +38,7 @@
   let copyMsg = ''; // 'Copied.' after the Copy message button
   let caseMsg = ''; // the result of a past case purchase
   let zoom = ''; // id of the case picture shown larger
+  let storyOpen = false; // the "Previous story" fold stays open over refreshes
   let picked = false; // true after the first /state: then the page asks for the case on screen
   let devMsg = ''; // id of a closed case the player replays (after a 3-credit purchase)
 
@@ -375,7 +376,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     const p = pars(c);
     if (!p.length) return '';
     if (p.length === 1) return `<div class="tmh-story">${par(p[0])}</div>`;
-    return `<div class="tmh-story"><details class="tmh-old"><summary>Previous story (${p.length - 1})</summary>${p.slice(0, -1).map(par).join('')}</details>${par(p[p.length - 1])}</div>`;
+    return `<div class="tmh-story"><details class="tmh-old"${storyOpen ? ' open' : ''}><summary>Previous story (${p.length - 1})</summary>${p.slice(0, -1).map(par).join('')}</details>${par(p[p.length - 1])}</div>`;
   }
   function stepHead(c) {
     const cur = c.current;
@@ -581,6 +582,10 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       p = document.createElement('div');
       p.id = 'tmh';
       p.addEventListener('click', onClick);
+      // A refresh rebuilds the panel: keep the "Previous story" fold as the player left it.
+      p.addEventListener('toggle', (e) => {
+        if (e.target.classList && e.target.classList.contains('tmh-old')) storyOpen = e.target.open;
+      }, true);
       document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && zoom) act('unzoom');
       });
