@@ -93,3 +93,12 @@ test("tale adds one paragraph for each solved step, and the outro at the end", (
   assert.deepEqual(tale(d, 3, false, {}), ["Hi detective.", "1A.", "1B.", "2A."]);
   assert.deepEqual(tale(d, 4, true, {}), ["Hi detective.", "1A.", "1B.", "2A.", "Bye."]);
 });
+
+test("chapters of any number open over the first 5 days", async () => {
+  const { chapterDay } = await import("../src/game.mjs");
+  const days = (n) => Array.from({ length: n }, (_, c) => chapterDay(c, n));
+  assert.deepEqual(days(5), [0, 1, 2, 3, 4]);
+  assert.deepEqual(days(3), [0, 1, 3]);
+  assert.deepEqual(days(7), [0, 0, 1, 2, 2, 3, 4]);
+  assert.deepEqual(days(1), [0]);
+});
