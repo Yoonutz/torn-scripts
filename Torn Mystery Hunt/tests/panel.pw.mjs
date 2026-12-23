@@ -79,8 +79,8 @@ async function common(page, name) {
   const lb = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tr')].map((r) => [...r.children].map((c) => c.textContent.trim())));
   check(lb[0].join('|') === 'Position|Player|Finished' && lb[2][1] === 'Watson', 'leaderboard');
   const tiles = await page.$$eval('#tmh .tmh-tile .tmh-tt', (l) => l.map((x) => x.textContent));
-  check(tiles.join('|') === 'Demo: The Silent Watcher|Case 1: Old One|Case 9: Old Two|Case 3: The Bitter Gift', 'other case tiles: ' + tiles.join('|'));
-  check(t.includes('minigame case X'), 'unlock text');
+  check(tiles.join('|') === 'The Silent Watcher|Old One|Old Two|The Bitter Gift', 'other case tiles: ' + tiles.join('|'));
+  check(t.includes('minigame case 1') && t.includes('with the text on the case') && !t.includes('Case 1'), 'unlock text');
   await page.click('#tmh [data-act="buy"]');
   await page.waitForTimeout(200);
   check(urls.some((u) => u.startsWith('POST') && u.includes('/hint')), 'Buy did not call /hint');

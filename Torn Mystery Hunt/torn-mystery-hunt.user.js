@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.20
+// @version      1.0.21
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.20';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.21';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -308,7 +308,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     sw.innerHTML = 'Developer mode: ' + (store.get('tmh.dev', false) ? '<b>ON</b>' : 'OFF');
   }
 
-  // ---- Game page (1.0.20): "Story first", the same layout on PC, phone and Torn PDA.
+  // ---- Game page (1.0.21): "Story first", the same layout on PC, phone and Torn PDA.
   // The look mixes three Torn pages: Missions (story panel, rewards row),
   // Crimes (picture tiles), Education (blue message, segment bars).
   const who = () => `<a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a>`;
@@ -402,12 +402,12 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     const tile = (it) => {
       let act = '';
       if (it.soon) act = `<div class="mut">Opens: ${day(it.soon)}</div>`;
-      else if (it.lock) act = '<div class="mut">🔒 Locked</div>';
+      else if (it.lock) act = `<div class="mut">Text: <b>minigame case ${it.no}</b></div>`;
       else act = `<button class="go" data-act="play" data-v="${esc(it.id)}">${it.x && it.x.step ? 'Continue' : 'Play'}</button>`;
       const x = it.x || {};
-      return `<div class="tmh-tile${it.lock ? ' off' : ''}"><div class="tmh-img">${it.lock ? '🔒' : '🔍'}<span class="tmh-badge">${esc(it.sub)}</span></div><div class="tmh-tbar">${segs(x.step || 0, x.total || 10, -1)}</div><div class="tmh-tt">${esc(it.name)}: ${esc(it.title)}</div><div class="tmh-ta">${act}</div></div>`;
+      return `<div class="tmh-tile${it.lock ? ' off' : ''}"><div class="tmh-img">${it.lock ? '🔒' : '🔍'}<span class="tmh-badge">${esc(it.sub)}</span></div><div class="tmh-tbar">${segs(x.step || 0, x.total || 10, -1)}</div><div class="tmh-tt">${esc(it.title)}</div><div class="tmh-ta">${act}</div></div>`;
     };
-    const unlock = (S.past || []).length ? `<div class="mut" style="margin-top:8px">To unlock a past case, send <b>${money(S.unlockPrice || 2000000)}</b> to ${who()} with the text <b>minigame case X</b> (X = case number). Incorrect amount or text: no unlock, no refund.</div>` : '';
+    const unlock = (S.past || []).length ? `<div class="mut" style="margin-top:8px">To unlock a past case, send <b>${money(S.unlockPrice || 2000000)}</b> to ${who()} with the text on the case. Incorrect amount or text: no unlock, no refund.</div>` : '';
     return `<div class="tmh-tiles">${items.map(tile).join('')}</div>${unlock}`;
   }
   // Education-style bar: one segment for each step, with the chapter names under it.
