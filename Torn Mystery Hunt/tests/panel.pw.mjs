@@ -82,7 +82,7 @@ await run(1280, base, 'step', async (page) => {
   check(globalThis.__urls.some((u) => u.includes('/state?case=c002')), 'Play did not ask for the replay');
   await page.click('#tmh [data-act="answer"]').catch(() => {});
   const cd1 = await page.textContent('#tmh .tmh-cd');
-  await page.waitForTimeout(1100);
+  await page.waitForFunction((a) => document.querySelector('#tmh .tmh-cd').textContent !== a, cd1, { timeout: 3000 }).catch(() => {});
   const cd2 = await page.textContent('#tmh .tmh-cd');
   check(/^4d 23h 59m \d+s$/.test(cd1) && cd1 !== cd2, `countdown not ticking: ${cd1} / ${cd2}`);
   check(txt.includes('write for minigame in the message box') && txt.includes('Hint 2: 2x Xanax for the Torn page where the answer is.'), 'hint text missing');
