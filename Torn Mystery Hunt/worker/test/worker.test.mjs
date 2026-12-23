@@ -289,3 +289,18 @@ test("the demo case: all chapters open, free hints, no leaderboard; Home facts f
   s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
   assert.equal(s.case.step, 0); // the weekly case progress is separate
 });
+
+test("the last opened case is remembered for all devices of the player", async () => {
+  const { env } = setup(-1000);
+  env.DB.raw.prepare("INSERT INTO cases (id, start, data) VALUES (?, ?, ?)").run("demo", 0, JSON.stringify({ ...CASE, title: "Demo", demo: true }));
+  let s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.equal(s.resume, undefined);
+  await call(env, "GET", "/state?case=demo", "aaaaaaaaaaaaaaaa");
+  s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa"); // another device, Home page
+  assert.equal(s.resume.id, "demo");
+  await call(env, "GET", "/state?case=live", "aaaaaaaaaaaaaaaa");
+  s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.equal(s.resume.id, "");
+  assert.equal(s.resume.title, s.live.title);
+  assert.equal(s.case.id, "c1"); // ?case=live is the weekly case
+});
