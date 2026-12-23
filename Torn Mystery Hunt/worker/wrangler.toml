@@ -23,6 +23,11 @@ namespace_id = "2811"
   limit = 40
   period = 60
 
+# The database sits in eastern North America (D1 primary, EWR). One request makes 10-20 database
+# calls, so the Worker runs near the database, not near the player.
+[placement]
+region = "aws:us-east-1"
+
 [vars]
 OWNER = "2805199"
 
