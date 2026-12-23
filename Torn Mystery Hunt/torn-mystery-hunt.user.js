@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.34
+// @version      1.0.35
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.34';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.35';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -254,6 +254,8 @@
 #tmh .tmh-row.ch{cursor:pointer;background:rgba(0,0,0,.12)}
 #tmh .tmh-row.st{padding-left:24px}
 #tmh .tmh-row.now{background:rgba(255,255,255,.04)}
+#tmh .tmh-sq.n{color:#e8862a}
+#tmh .tmh-dot.n{background:#e8862a}
 #tmh .tmh-row.off{color:#888}
 #tmh .tmh-sq{flex:none;width:26px;height:26px;border-radius:3px;background:#1c1c1c;display:grid;place-items:center;color:#777}
 #tmh .tmh-sq.d{color:#8dc63f}
