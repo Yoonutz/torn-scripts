@@ -65,6 +65,16 @@ export function caseClock(start, now) {
   return { status: now < closes ? "open" : "closed", open, closes, nextOpen };
 }
 
+// A case has any number of chapters (1 or more steps each). The chapters open over the first
+// CHAPTERS_OPEN_DAYS days: chapter c (from 0) of n opens on day chapterDay(c, n) (from 0).
+// 5 chapters: one each day, as before. 3 chapters: days 0, 1, 3. 7 chapters: days 0, 0, 1, 2, 2, 3, 4.
+export function chapterDay(c, n) {
+  return Math.floor((c * CHAPTERS_OPEN_DAYS) / Math.max(1, n));
+}
+export function chapterOpen(c, n, open) {
+  return chapterDay(c, n) < open;
+}
+
 // times: the player's answer times (ms). More than RATE_MAX in RATE_WINDOW -> wait RATE_WAIT.
 export function rateGate(times, waitUntil, now) {
   if (waitUntil && now < waitUntil) return { ok: false, waitUntil };

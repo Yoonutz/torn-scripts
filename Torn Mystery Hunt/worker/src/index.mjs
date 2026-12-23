@@ -10,7 +10,7 @@
 //   POST /unlock   { case }            spends 3 credits of the balance on a past (closed) case
 // Cron: every 5 minutes, reads the owner's events: hint Xanax goes to the player's balance.
 // Player keys are never stored: only a SHA-256 hash, to skip a Torn lookup for one day.
-import { DAY, CASE_DAYS, PRICES, UNLOCK_PRICE, UNLOCK_XANAX, normalize, isCorrect, parseCash, parseItem, isHintText, HINT_ITEM, unlockNo, caseNo, flatSteps, caseClock, rateGate, fill, tale } from "./game.mjs";
+import { DAY, CASE_DAYS, PRICES, UNLOCK_PRICE, UNLOCK_XANAX, normalize, isCorrect, parseCash, parseItem, isHintText, HINT_ITEM, unlockNo, caseNo, flatSteps, chapterDay, chapterOpen, caseClock, rateGate, fill, tale } from "./game.mjs";
 
 const TORN = "https://api.torn.com/v2";
 const CORS = {
@@ -259,11 +259,14 @@ export async function state(env, me, now, want = "") {
   c.tale = tale(cur.data, pr.step, !!pr.done_at, me.slots);
   // The chapters reached so far: title and step subtitles (solved steps and the open step). Nothing past them,
   // so a locked chapter or step gives nothing away. A solved case shows all of them.
+  const nCh = (cur.data.chapters || []).length;
+  // The shape of the case: the number of steps in each chapter (no titles, no text: nothing to spoil).
+  c.shape = (cur.data.chapters || []).map((ch) => (ch.steps || []).length);
   const reach = pr.done_at ? steps.length - 1 : pr.step;
   const outline = [];
   for (const x of steps) {
     if (x.index > reach) break;
-    if (!pr.done_at && x.index === reach && x.chapter >= clock.open) break;
+    if (!pr.done_at && x.index === reach && !chapterOpen(x.chapter, nCh, clock.open)) break;
     const ch = (outline[x.chapter] = outline[x.chapter] || { title: x.title, steps: [] });
     ch.steps.push(fill(x.step.sub || "", me.slots) || x.label);
   }
@@ -278,7 +281,7 @@ export async function state(env, me, now, want = "") {
   } else if (!pr.done_at) {
     const s = steps[pr.step];
     const prev = steps[pr.step - 1];
-    c.current = { label: s.label, sub: fill(s.step.sub || "", me.slots) || s.label, chapter: s.chapter + 1, title: s.title, locked: s.chapter >= clock.open, opensAt: cur.start + s.chapter * DAY };
+    c.current = { label: s.label, sub: fill(s.step.sub || "", me.slots) || s.label, chapter: s.chapter + 1, title: s.title, locked: !chapterOpen(s.chapter, nCh, clock.open), opensAt: cur.start + chapterDay(s.chapter, nCh) * DAY };
     if (!c.current.locked) {
       c.current.note = fill(s.step.note, me.slots);
       if (s.step.options) c.current.options = s.step.options;
@@ -303,7 +306,7 @@ export async function answer(env, me, text, now, want = "") {
   const pr = await progress(env, cur.id, me.id);
   if (pr.done_at) return { error: "You solved this case." };
   const s = steps[pr.step];
-  if (s.chapter >= clock.open) return { error: "This chapter is not open yet.", opensAt: cur.start + s.chapter * DAY };
+  if (!chapterOpen(s.chapter, (cur.data.chapters || []).length, clock.open)) return { error: "This chapter is not open yet.", opensAt: cur.start + chapterDay(s.chapter, (cur.data.chapters || []).length) * DAY };
   if (!normalize(text)) return { error: "Type an answer." };
   const tr = await env.DB.prepare("SELECT at FROM tries WHERE player = ? AND at > ?").bind(me.id, now - 120000).all();
   const gate = rateGate((tr.results || []).map((x) => x.at), pr.wait_until, now);
@@ -405,7 +408,7 @@ export async function buyHint(env, me, want, now) {
     await env.DB.prepare("INSERT OR IGNORE INTO hints (case_id, player, step, tier, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, me.id, pr.step, got.length + 1, now).run();
     return { ok: true, tier: got.length + 1, balance: await balanceOf(env, me.id) };
   }
-  if (steps[pr.step].chapter >= clock.open) return { error: "This chapter is not open yet." };
+  if (!chapterOpen(steps[pr.step].chapter, (cur.data.chapters || []).length, clock.open)) return { error: "This chapter is not open yet." };
   const got = await bought(env, cur.id, me.id, pr.step);
   if (got.length >= PRICES.length) return { error: "All 3 hints are open." };
   const tier = got.length + 1;
