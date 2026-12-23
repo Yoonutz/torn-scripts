@@ -158,9 +158,42 @@ async function summary(env, c, me, now) {
 // Closed public cases, newest first, with the player's unlock state.
 async function past(env, me, now) {
   const r = await env.DB.prepare("SELECT id, start, json_extract(data, '$.title') AS title FROM cases WHERE start <= ? ORDER BY start DESC LIMIT 50").bind(now - CASE_DAYS * DAY).all();
-  const u = await env.DB.prepare("SELECT case_id FROM unlocks WHERE player = ?").bind(me.id).all();
-  const mine = new Set((u.results || []).map((x) => x.case_id));
-  return (r.results || []).filter((x) => caseNo(x.id)).map((x) => ({ id: x.id, no: caseNo(x.id), title: x.title, start: x.start, unlocked: mine.has(x.id) }));
+  const u = await env.DB.prepare("SELECT case_id, at FROM unlocks WHERE player = ?").bind(me.id).all();
+  const mine = new Map((u.results || []).map((x) => [x.case_id, x.at]));
+  return (r.results || []).filter((x) => caseNo(x.id)).map((x) => ({ id: x.id, no: caseNo(x.id), title: x.title, start: x.start, unlocked: mine.has(x.id), unlockedAt: mine.get(x.id) || null }));
+}
+
+// The player's credit history, newest first, like the Torn event log:
+// Xanax that added credits, hints bought with credits, past cases bought with credits or with a direct payment.
+// at = milliseconds. credits = change of the balance (0 for a direct payment from an old script).
+export async function history(env, pid, limit = 50) {
+  const [p, u, h] = await Promise.all([
+    env.DB.prepare("SELECT amount, at, result FROM payments WHERE player = ? AND (result LIKE 'balance +%' OR result LIKE 'unlock %') ORDER BY at DESC LIMIT ?").bind(pid, limit).all(),
+    env.DB.prepare("SELECT u.case_id AS id, u.at AS at, json_extract(c.data, '$.title') AS title FROM unlocks u LEFT JOIN cases c ON c.id = u.case_id WHERE u.player = ? ORDER BY u.at DESC LIMIT ?").bind(pid, limit).all(),
+    env.DB.prepare("SELECT h.tier AS tier, h.at AS at, json_extract(c.data, '$.title') AS title FROM hints h LEFT JOIN cases c ON c.id = h.case_id WHERE h.player = ? AND h.case_id != ? ORDER BY h.at DESC LIMIT ?").bind(pid, DEMO, limit).all(),
+  ]);
+  const out = [];
+  const paid = new Set();
+  for (const x of p.results || []) {
+    if (x.result.startsWith("balance +")) {
+      out.push({ at: x.at * 1000, kind: "xanax", credits: x.amount, text: `You sent ${x.amount} Xanax with the message. You got ${x.amount} credit${x.amount === 1 ? "" : "s"}.` });
+    } else {
+      const id = x.result.slice(7);
+      paid.add(id + ":" + x.at * 1000);
+      const c = (u.results || []).find((y) => y.id === id);
+      const what = x.amount > 1000 ? "$" + Math.round(x.amount / 1e6) + "m" : x.amount + " Xanax";
+      out.push({ at: x.at * 1000, kind: "case", credits: 0, text: `You paid ${what} for the past case ${(c && c.title) || id}.` });
+    }
+  }
+  for (const x of u.results || []) {
+    if (paid.has(x.id + ":" + x.at)) continue;
+    out.push({ at: x.at, kind: "case", credits: -UNLOCK_XANAX, text: `You bought the past case ${x.title || x.id} for ${UNLOCK_XANAX} credits.` });
+  }
+  for (const x of h.results || []) {
+    const n = PRICES[x.tier - 1] || 0;
+    out.push({ at: x.at, kind: "hint", credits: -n, text: `You bought Hint ${x.tier} in ${x.title || "a case"} for ${n} credit${n === 1 ? "" : "s"}.` });
+  }
+  return out.sort((a, b) => b.at - a.at).slice(0, limit);
 }
 
 async function progress(env, caseId, pid) {
@@ -201,6 +234,7 @@ export async function state(env, me, now, want = "") {
     unlockPrice: UNLOCK_PRICE,
     unlockXanax: UNLOCK_XANAX,
     balance: await balanceOf(env, me.id),
+    history: await history(env, me.id),
     dev: devOn ? DEV : undefined,
     devs: isOwner ? await devList(env) : undefined,
     past: await past(env, me, now),
@@ -388,7 +422,8 @@ const DEV = [
   { act: "hint", label: "Open the next hint (free)" },
   { act: "solve", label: "Solve this step" },
   { act: "solveall", label: "Solve the full case" },
-  { act: "balance", label: "Add 6 Xanax to my hint balance (free)" },
+  { act: "balance", label: "Add 6 credits to my balance (free)" },
+  { act: "unbalance", label: "Remove 6 credits from my balance" },
   { act: "unlock", label: "Unlock all closed cases" },
   { act: "reset", label: "Reset my progress in this case" },
 ];
@@ -406,7 +441,11 @@ export async function dev(env, me, body, now) {
   }
   if (act === "balance") {
     await env.DB.prepare("INSERT INTO balance (player, xanax) VALUES (?, 6) ON CONFLICT(player) DO UPDATE SET xanax = xanax + 6").bind(me.id).run();
-    return { ok: true, done: "Hint balance: " + (await balanceOf(env, me.id)) + "x Xanax." };
+    return { ok: true, done: "Balance: " + (await balanceOf(env, me.id)) + " credits." };
+  }
+  if (act === "unbalance") {
+    await env.DB.prepare("UPDATE balance SET xanax = MAX(xanax - 6, 0) WHERE player = ?").bind(me.id).run();
+    return { ok: true, done: "Balance: " + (await balanceOf(env, me.id)) + " credits." };
   }
   if (act === "unlock") {
     const list = await past(env, me, now);
