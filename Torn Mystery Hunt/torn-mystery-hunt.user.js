@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.4
+// @version      1.0.5
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the winner board.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -109,6 +109,15 @@
 #tmh *{box-sizing:border-box}
 #tmh.pg{position:static;width:auto;max-width:none;max-height:none;overflow:visible;box-shadow:none;z-index:auto}
 #tmh.pg .h{display:none}
+#tmh.pg{background:none;border:0;border-radius:0;color:inherit;font:inherit}
+#tmh.pg .b{padding:0}
+#tmh.pg .cont{margin-bottom:0}
+#tmh.pg .tmh-msg{margin:0 0 10px}
+#tmh.pg button.torn-btn{margin:0}
+#tmh .off{opacity:.45}
+#tmh .chs{list-style:none;margin:0;padding:0}
+#tmh .chs li{padding:3px 0;border-bottom:1px solid rgba(128,128,128,.25)}
+#tmh .chs li:last-child{border-bottom:0}
 #tmh.pg .b{padding:12px 14px}
 #tmh .h{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#222;border-bottom:1px solid #444;font-weight:bold;color:#fff}
 #tmh .h span{flex:1;min-width:0}
@@ -133,11 +142,13 @@
 `;
 
   function css() {
-    if (document.getElementById('tmh-css')) return;
-    const s = document.createElement('style');
-    s.id = 'tmh-css';
-    s.textContent = CSS;
-    document.head.appendChild(s);
+    let s = document.getElementById('tmh-css');
+    if (!s) {
+      s = document.createElement('style');
+      s.id = 'tmh-css';
+      document.head.appendChild(s);
+    }
+    s.textContent = CSS; // also replaces the style of an older copy of this script
   }
 
   function keyBox(msg) {
@@ -190,10 +201,25 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
         const name = `Case ${p.no}: <b>${esc(p.title)}</b>`;
         if (replay === p.id) return `<li>${name} · <span class="ok">playing now</span> · <a href="#" data-act="live">Back to the current case</a></li>`;
         if (p.unlocked) return `<li>${name} · <a href="#" data-act="play" data-v="${esc(p.id)}">Play</a></li>`;
-        return `<li>${name} · send <b>${price}</b> to <a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a> with the text <b>minigame case ${p.no}</b></li>`;
+        return `<li class="off">🔒 ${name} · send <b>${price}</b> to <a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a> with the text <b>minigame case ${p.no}</b></li>`;
       })
       .join('');
     return `<div class="sec"><div class="lab">Closed cases</div><ol>${rows}</ol><div class="mut" style="margin-top:4px">A paid case opens here approximately 5 minutes after the payment, with all chapters open. Hints stay paid. If the amount or the text is incorrect, the case stays closed and there is no refund.</div></div>`;
+  }
+
+  // All chapters: done, open now, or locked (grey) with the time it opens.
+  function chaptersBox(c) {
+    if (!c.current) return '';
+    const n = 5;
+    const rows = [];
+    for (let i = 1; i <= n; i++) {
+      const opens = c.start + (i - 1) * 86400000;
+      if (i < c.current.chapter) rows.push(`<li>✓ Chapter ${i} <span class="mut">done</span></li>`);
+      else if (i === c.current.chapter && !c.current.locked) rows.push(`<li>▶ <b>Chapter ${i}: ${esc(c.current.title)}</b> <span class="mut">open now</span></li>`);
+      else if (c.status === 'replay' || opens <= Date.now()) rows.push(`<li class="off">Chapter ${i} <span class="mut">open, after chapter ${i - 1}</span></li>`);
+      else rows.push(`<li class="off">🔒 Chapter ${i} <span class="mut">opens ${day(opens)}, in ${left(opens)}</span></li>`);
+    }
+    return `<div class="sec"><div class="lab">Chapters</div><ul class="chs">${rows.join('')}</ul></div>`;
   }
 
   function caseBox(c) {
@@ -208,6 +234,7 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
       return h + boardBox(c);
     }
     const cur = c.current;
+    h += chaptersBox(c);
     if (c.intro) {
       let t = esc(c.intro);
       const end = 'before the case closes.';
@@ -268,6 +295,30 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
     if (p.parentNode !== pg) pg.appendChild(p);
   }
 
+  // Page mode uses Torn's own boxes: black title bar + grey body, blue info message, Torn buttons.
+  function tornLook(p) {
+    p.querySelectorAll('.b > .sec').forEach((sec) => {
+      const lab = sec.firstElementChild;
+      if (sec.classList.contains('story')) {
+        const m = document.createElement('div');
+        m.className = 'info-msg-cont border-round m-top10 blue tmh-msg';
+        m.innerHTML = '<div class="info-msg border-round"><div class="delimiter"><div class="msg right-round"><p></p></div></div></div>';
+        m.querySelector('p').innerHTML = sec.innerHTML;
+        sec.replaceWith(m);
+        return;
+      }
+      if (!lab || !lab.classList.contains('lab')) return;
+      const box = document.createElement('div');
+      box.className = 'm-top10';
+      box.innerHTML = '<div class="title-black top-round"></div><div class="cont bottom-round cont-gray p10"></div>';
+      box.firstChild.textContent = lab.textContent;
+      lab.remove();
+      while (sec.firstChild) box.lastChild.appendChild(sec.firstChild);
+      sec.replaceWith(box);
+    });
+    p.querySelectorAll('button.go, button.opt').forEach((b) => b.classList.add('torn-btn', 'btn-dark-bg'));
+  }
+
   function render() {
     let p = document.getElementById('tmh');
     if (!open) {
@@ -301,6 +352,7 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
       b += `<div class="mut">Key saved. <a href="#" data-act="newkey">Change key</a> · <a href="#" data-act="delkey">Remove key</a></div>`;
     }
     p.innerHTML = `<div class="h">🔍 <span>Mystery Hunt${S && S.player ? ' · ' + esc(S.player.name) : ''}</span><button class="x" data-act="close" title="Close">✕</button></div><div class="b">${b}</div>`;
+    if (p.classList.contains('pg')) tornLook(p);
     const t = document.getElementById('tmh-ans');
     if (t && keep) t.value = keep;
   }
