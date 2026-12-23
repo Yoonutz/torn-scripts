@@ -331,3 +331,29 @@ test("a past case can be bought with 3 credits of the balance", async () => {
   assert.match(s.history[0].text, /bought the past case .* for 3 credits/);
   EVENTS = [];
 });
+
+test("a case picture: copied one time from the repo into D1, then served from D1", async () => {
+  const { env } = setup(-1000);
+  let gets = 0;
+  const jpg = new Uint8Array([255, 216, 255, 217]);
+  const fake = (url, init) => {
+    if (String(url).startsWith("https://raw.githubusercontent.com/")) {
+      gets++;
+      return Promise.resolve(String(url).endsWith("/c1.jpg") ? new Response(jpg) : String(url).endsWith("/case.jpg") ? new Response(new Uint8Array([255, 216])) : new Response("no", { status: 404 }));
+    }
+    return fakeTorn(url, init);
+  };
+  const pic = (id) => worker.fetch(new Request("https://x/pic?id=" + id), env, null, fake);
+  const r = await pic("c1");
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).src, "data:image/jpeg;base64,/9j/2Q==");
+  await pic("c1");
+  assert.equal(gets, 1);
+  // A case with no own picture gets the shared picture.
+  env.DB.raw.prepare("INSERT INTO cases (id, start, data) VALUES (?, ?, ?)").run("c2", 0, "{}");
+  assert.equal((await (await pic("c2")).json()).src, "data:image/jpeg;base64,/9g=");
+  gets = 1;
+  assert.equal((await pic("zz")).status, 404); // not a case: no repo call
+  assert.equal((await pic("../x")).status, 404);
+  assert.equal(gets, 1);
+});
