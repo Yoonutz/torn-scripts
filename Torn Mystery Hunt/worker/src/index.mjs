@@ -195,7 +195,7 @@ export async function state(env, me, now, want = "") {
     owner: String(me.id) === String(env.OWNER),
     ownerReady: !!(await meta(env, "owner_key")),
     prices: PRICES,
-    next: next ? { title: next.data.title, start: next.start } : null,
+    next: next ? { id: next.id, title: next.data.title, start: next.start } : null,
     case: null,
     unlockPrice: UNLOCK_PRICE,
     unlockXanax: UNLOCK_XANAX,
