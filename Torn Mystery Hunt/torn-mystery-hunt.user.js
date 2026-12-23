@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.15
+// @version      1.0.16
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.15';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.16';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -372,6 +372,8 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     const btn = (id, x) => `<button class="go" data-act="play" data-v="${esc(id)}">${x.doneAt || x.step ? 'Continue' : 'Start'}</button>`;
     const row = (lab, title, lines, button) => `<div class="sec"><div class="lab">${lab}</div><div class="tmh-home"><div><b>${title}</b>${lines.map((l) => `<div class="mut">${l}</div>`).join('')}</div>${button}</div></div>`;
     let h = '';
+    const R = S.resume; // the last case that the player opened, on this or another device
+    if (R) h += row('Continue where you stopped', `${R.no ? 'Case ' + R.no + ': ' : ''}${esc(R.title)}`, [prog(R)], `<button class="go" data-act="play" data-v="${esc(R.id)}">Continue</button>`);
     const L = S.live;
     if (L) {
       const lines = [];
@@ -543,7 +545,10 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
 
   async function refresh() {
     if (!store.get(KEY, '')) return render();
-    show(await http('GET', '/state' + (replay ? '?case=' + encodeURIComponent(replay) : '')));
+    // A case on screen: ask for it by id (the weekly case is "live"), so the server remembers it for all devices.
+    // The Home page asks with no case.
+    const want = view === 'case' ? replay || 'live' : '';
+    show(await http('GET', '/state' + (want ? '?case=' + encodeURIComponent(want) : '')));
   }
   function show(r) {
     if (r.error) {

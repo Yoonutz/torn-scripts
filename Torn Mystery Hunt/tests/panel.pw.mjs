@@ -21,6 +21,7 @@ const base = {
 base.live = { id: 'c001', no: 1, title: 'The Potato Camera', status: 'open', start: now - 3600e3, closes: now + 5 * 86400e3, open: 2, nextOpen: now + 20 * 3600e3, step: 2, total: 10, doneAt: null };
 base.demo = { id: 'demo', no: 0, title: 'The Silent Watcher', status: 'demo', start: 0, closes: 0, open: 5, nextOpen: 0, step: 0, total: 10, doneAt: null };
 base.next = { title: 'The Bitter Gift', start: now + 4 * 86400e3 };
+base.resume = { ...base.live, id: '' };
 const reveal = JSON.parse(JSON.stringify(base));
 Object.assign(reveal.case.current, { label: '5A', chapter: 5, title: 'The Reveal', note: 'Three suspects. Pick the one that matches all clues: the camera, the potato and the mask.', options: ['Vex', 'Mira', 'Dax'],
   cards: [{ name: 'Vex', text: 'Films all things. Says his photos look like potatoes. Buys masks at the Pharmacy.' }, { name: 'Mira', text: 'Grows potatoes. Hates cameras. Shops at the Super Store.' }, { name: 'Dax', text: 'Sells cameras. Never wears a mask.' }] });
@@ -93,6 +94,7 @@ await run(1280, base, 'step', async (page) => {
   await page.click('#tmh [data-act="play"][data-v="c002"]');
   await page.waitForTimeout(300);
   check(globalThis.__urls.some((u) => u.includes('/state?case=c002')), 'Play did not ask for the replay');
+  check(globalThis.__urls.some((u) => u.includes('/state?case=live')), 'weekly case not asked as live');
   await page.click('#tmh [data-act="answer"]').catch(() => {});
   const cd1 = await page.textContent('#tmh .tmh-cd');
   await page.waitForFunction((a) => document.querySelector('#tmh .tmh-cd').textContent !== a, cd1, { timeout: 3000 }).catch(() => {});
@@ -170,7 +172,7 @@ await run(1280, solved, 'solved', async (page) => {
 });
 await run(1280, base, 'home', async (page) => {
   const t = await page.textContent('#tmh');
-  check(t.includes('This week') && t.includes('Chapters open: 2 of 5') && t.includes('Next case') && t.includes('The Bitter Gift') && t.includes('Demo case') && t.includes('hints are free'), 'home: ' + t.slice(0, 400));
+  check(t.indexOf('Continue where you stopped') === 0 + t.indexOf('Continue where you stopped') && t.indexOf('Continue where you stopped') < t.indexOf('This week') && t.includes('This week') && t.includes('Chapters open: 2 of 5') && t.includes('Next case') && t.includes('The Bitter Gift') && t.includes('Demo case') && t.includes('hints are free'), 'home: ' + t.slice(0, 400));
 });
 await run(390, base, 'home');
 const demo = JSON.parse(JSON.stringify(base));
