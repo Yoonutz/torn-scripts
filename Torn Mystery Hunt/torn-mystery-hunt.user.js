@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.3
+// @version      1.0.4
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -155,7 +155,8 @@
 #tmh .h{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#222;border-bottom:1px solid #444;font-weight:bold;color:#fff}
 #tmh .h span{flex:1;min-width:0}
 #tmh .x{background:none;border:0;color:#aaa;font-size:16px;cursor:pointer;padding:0 2px}
-#tmh .b{padding:10px}
+#tmh .b{padding:10px;font-weight:normal}
+#tmh .cont-gray,#tmh .msg,#tmh .msg p,#tmh .tmh-lb td{font-weight:normal}
 #tmh .sec{margin:0 0 10px}
 #tmh .lab{color:#9a9a9a;font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
 #tmh .note{background:#333;border-left:3px solid #c9a227;padding:7px 9px;border-radius:3px;color:#eee}
