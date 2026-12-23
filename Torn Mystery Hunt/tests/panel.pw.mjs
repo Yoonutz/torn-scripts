@@ -15,7 +15,7 @@ const base = {
   player: { id: 123, name: 'Alex' }, unlockPrice: 2000000, unlockXanax: 3, balance: 4, owner: false, ownerReady: true, prices: [1, 2, 3],
   past: [{ id: 'c001', no: 1, title: 'Old One', start: 1, unlocked: false }, { id: 'c009', no: 9, title: 'Old Two', start: 1, unlocked: true, unlockedAt: Date.UTC(2026, 11, 20, 12) }],
   history: [{ at: Date.UTC(2026, 11, 22, 19, 0, 6), kind: 'case', credits: -3, text: 'You bought the past case Old Two for 3 credits.' }, { at: Date.UTC(2026, 11, 22, 18, 0, 0), kind: 'xanax', credits: 7, text: 'You sent 7 Xanax with the message. You got 7 credits.' }],
-  case: { id: 'c002', title: 'The Sleeping Guard', status: 'open', start: now - 3600e3, closes: now + 5 * 86400e3, total: 10, step: 2, waitUntil: 0,
+  case: { id: 'c002', title: 'The Sleeping Guard', status: 'open', start: now - 3600e3, closes: now + 5 * 86400e3, total: 10, step: 2, waitUntil: 0, shape: [2, 2, 2, 2, 2],
     board: [{ id: 1, name: 'Sherlock', at: now - 600e3 }, { id: 2, name: 'Watson', at: now - 300e3 }],
     tale: ['Alex, a thief broke in.', 'Chapter one story.', 'Chapter two story.'],
     chapters: [{ title: 'The Shelf', steps: ['The receipt', 'The clerk'] }, { title: 'The Tool', steps: ['The lens'] }],
@@ -25,6 +25,8 @@ base.live = { id: 'c002', no: 2, title: 'The Sleeping Guard', status: 'open', st
 base.demo = { id: 'demo', no: 0, title: 'The Silent Watcher', status: 'demo', start: 0, closes: 0, open: 5, step: 0, total: 10, doneAt: null };
 base.next = { title: 'The Bitter Gift', start: now + 4 * 86400e3 };
 base.resume = { ...base.live, id: '' };
+// A 1x1 grey JPEG: the server sends each case picture as a data URL.
+const PIC = 'data:image/gif;base64,R0lGODlhAQABAIAAAICAgP///yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==';
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const reveal = clone(base);
 Object.assign(reveal.case.current, { label: '5A', chapter: 5, title: 'The Reveal', sub: 'Lineup', note: 'Three suspects. Pick the one that matches all clues.', options: ['Vex', 'Mira', 'Dax'],
@@ -33,6 +35,7 @@ reveal.case.step = 8; reveal.case.hints = []; reveal.case.nextHint = { tier: 1, 
 
 const fails = [];
 const check = (ok, msg) => { if (!ok) fails.push(msg); };
+check(!SCRIPT.includes('base64,'), 'the script must not carry pictures: they come from the server');
 const PAGE = '<html><head></head><body style="margin:0;background:#242424"><div id="nav-friends_list"><div><a href="#"><span class="linkName">Friends</span></a></div></div><div class="content-wrapper" role="main" style="max-width:784px;margin:0 auto;padding:10px"><div style="color:#888">Torn page</div></div></body></html>';
 
 async function open(width, state, gm) {
@@ -44,6 +47,7 @@ async function open(width, state, gm) {
     if (url.endsWith('/answer')) return JSON.stringify(JSON.parse(data).answer.toLowerCase() === 'spy camera' ? { correct: true } : { correct: false });
     if (url.endsWith('/hint')) return JSON.stringify({ tier: 2 });
     if (url.endsWith('/unlock')) return JSON.stringify({ ok: true, balance: 1 });
+    if (url.includes('/pic?id=')) return JSON.stringify({ src: PIC });
     return JSON.stringify(state);
   });
   await page.route('https://www.torn.com/x.php', (r) => r.fulfill({ contentType: 'text/html', body: PAGE }));
