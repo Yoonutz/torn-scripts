@@ -187,8 +187,9 @@ export async function state(env, me, now, want = "") {
   const { cur, next, replay, demo, live } = await pick(env, me, now, want);
   const devOn = await isDev(env, me.id);
   const isOwner = String(me.id) === String(env.OWNER);
-  if (replay) await env.DB.prepare("INSERT INTO active (player, case_id) VALUES (?, ?) ON CONFLICT(player) DO UPDATE SET case_id = excluded.case_id").bind(me.id, cur.id).run();
-  else await env.DB.prepare("DELETE FROM active WHERE player = ?").bind(me.id).run();
+  // The last case that the player opened, on any device: the Home page offers "Continue" for it.
+  // The script asks with ?case=<id> (or ?case=live for the weekly case) only when a case is on screen.
+  if (want && cur) await env.DB.prepare("INSERT INTO active (player, case_id) VALUES (?, ?) ON CONFLICT(player) DO UPDATE SET case_id = excluded.case_id").bind(me.id, replay ? cur.id : "live").run();
   const out = {
     player: { id: me.id, name: me.name },
     owner: String(me.id) === String(env.OWNER),
@@ -205,6 +206,13 @@ export async function state(env, me, now, want = "") {
     demo: await summary(env, parseRow(await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(DEMO).first()), me, now),
     live: await summary(env, live, me, now),
   };
+  const last = await env.DB.prepare("SELECT case_id FROM active WHERE player = ?").bind(me.id).first();
+  if (last) {
+    const id = last.case_id;
+    const row = id === "live" ? live : id === DEMO || (await unlocked(env, id, me.id)) ? parseRow(await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(id).first()) : null;
+    const sm = await summary(env, row, me, now);
+    if (sm && !sm.doneAt) out.resume = { ...sm, id: id === "live" ? "" : id };
+  }
   if (!cur) return out;
   const steps = flatSteps(cur.data);
   const clock = clockOf(cur, now, replay);
