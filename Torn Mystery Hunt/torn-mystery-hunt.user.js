@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.11
+// @version      1.0.12
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.11';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.12';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -311,7 +311,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
   // One "Chapters" card: a row for each chapter. Click a chapter to collapse or expand it.
   // Chapters and steps show their story titles (from the server) once the player reaches them.
   // Chapters and steps not reached say only "Locked", so nothing gives the story away.
-  const flip = new Set(); // chapters the player toggled: the open one starts expanded, all others collapsed
+  const flip = new Set(); // chapters the player expanded: the current one is always open, all others start collapsed
   function chaptersBox(c, step) {
     const n = 5;
     const per = Math.max(1, Math.round(c.total / n));
@@ -336,7 +336,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
         rows.push(`<li class="off tmh-ch">${tog(lo, `🔒 Chapter ${i} · Locked`)}${lo ? `<ul class="chs tmh-sts">${locked(0)}</ul>` : ''}</li>`);
         continue;
       }
-      const open = here !== flip.has(i);
+      const open = here || flip.has(i); // the current chapter (with the answer box) always stays open
       const name = title(i) ? `: ${esc(title(i))}` : '';
       const head = done ? `✓ Chapter ${i}${name}` : `<b>Chapter ${i}${name}</b>`;
       let body = '';
@@ -355,7 +355,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
         }
         body = `<ul class="chs tmh-sts">${st}</ul>`;
       }
-      rows.push(`<li class="tmh-ch">${tog(open, head)}${body}</li>`);
+      rows.push(`<li class="tmh-ch">${here ? `<span class="tmh-tog">▾ ${head}</span>` : tog(open, head)}${body}</li>`);
     }
     return `<div class="sec"><div class="lab">Chapters</div><ul class="chs">${rows.join('')}</ul></div>`;
   }

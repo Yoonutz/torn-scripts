@@ -67,9 +67,7 @@ await run(1280, base, 'step', async (page) => {
   await page.click('#tmh .tmh-tog[data-v="1"]');
   { const t1 = await page.textContent('#tmh .tmh-ch'); check(t1.includes('✓ The receipt') && t1.includes('Chapter one story.') && t1.includes('✓ The clerk') && !/\b1[AB]\b/.test(t1), 'chapter 1 expand: ' + t1); }
   await page.click('#tmh .tmh-tog[data-v="1"]');
-  await page.click('#tmh .tmh-tog[data-v="2"]');
-  check(!(await page.$('#tmh-ans')), 'chapter 2 did not collapse');
-  await page.click('#tmh .tmh-tog[data-v="2"]');
+  check(!(await page.$('#tmh .tmh-tog[data-v="2"]')) && (await page.$('#tmh-ans')), 'current chapter 2 can collapse');
   await page.click('#tmh .tmh-tog[data-v="3"]');
   check((await page.textContent('#tmh')).includes('🔒 Locked🔒 Locked'), 'locked chapter 3 did not expand');
   await page.click('#tmh .tmh-tog[data-v="3"]');
