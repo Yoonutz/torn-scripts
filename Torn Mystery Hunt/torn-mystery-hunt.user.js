@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.1
+// @version      1.0.4
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the winner board.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -28,6 +28,7 @@
   let tick = 0;
   let flash = '';
   let removed = false;
+  let replay = ''; // id of a closed case the player replays (after a $2m unlock)
 
   const store = {
     get(k, d) {
@@ -89,6 +90,13 @@
   function day(ms) {
     return new Date(ms).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + when(ms);
   }
+  function clock(ms) {
+    const s = Math.max(0, Math.floor((ms - Date.now()) / 1000));
+    const d = Math.floor(s / 86400);
+    const h = Math.floor((s % 86400) / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return (d ? d + 'd ' : '') + (d || h ? h + 'h ' : '') + m + 'm ' + (s % 60) + 's';
+  }
   function left(ms) {
     const s = Math.max(0, Math.round((ms - Date.now()) / 1000));
     const h = Math.floor(s / 3600);
@@ -99,6 +107,9 @@
   const CSS = `
 #tmh{position:fixed;left:8px;bottom:116px;z-index:99999;width:340px;max-width:calc(100vw - 16px);max-height:70vh;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;background:#2b2b2b;color:#ddd;border:1px solid #444;border-radius:6px;font:13px/1.45 Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.5);overflow-wrap:anywhere}
 #tmh *{box-sizing:border-box}
+#tmh.pg{position:static;width:auto;max-width:none;max-height:none;overflow:visible;box-shadow:none;z-index:auto}
+#tmh.pg .h{display:none}
+#tmh.pg .b{padding:12px 14px}
 #tmh .h{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#222;border-bottom:1px solid #444;font-weight:bold;color:#fff}
 #tmh .h span{flex:1;min-width:0}
 #tmh .x{background:none;border:0;color:#aaa;font-size:16px;cursor:pointer;padding:0 2px}
@@ -169,9 +180,25 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
     return `<div class="sec"><div class="lab">Winner board</div><ol>${rows}</ol></div>`;
   }
 
+  // Closed cases: unlock with $2m and "minigame case N", then play them as a replay.
+  function pastBox() {
+    const list = (S && S.past) || [];
+    if (!list.length) return '';
+    const price = money(S.unlockPrice || 2000000);
+    const rows = list
+      .map((p) => {
+        const name = `Case ${p.no}: <b>${esc(p.title)}</b>`;
+        if (replay === p.id) return `<li>${name} · <span class="ok">playing now</span> · <a href="#" data-act="live">Back to the current case</a></li>`;
+        if (p.unlocked) return `<li>${name} · <a href="#" data-act="play" data-v="${esc(p.id)}">Play</a></li>`;
+        return `<li>${name} · send <b>${price}</b> to <a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a> with the text <b>minigame case ${p.no}</b></li>`;
+      })
+      .join('');
+    return `<div class="sec"><div class="lab">Closed cases</div><ol>${rows}</ol><div class="mut" style="margin-top:4px">A paid case opens here approximately 5 minutes after the payment, with all chapters open. Hints stay paid. If the amount or the text is incorrect, the case stays closed and there is no refund.</div></div>`;
+  }
+
   function caseBox(c) {
     let h = `<div class="sec"><div class="lab">Case</div><b>${esc(c.title)}</b><div class="bar"><i style="width:${Math.round((100 * c.step) / c.total)}%"></i></div>
-<div class="mut">Step ${c.step} of ${c.total} done. The case closes ${day(c.closes)}.</div></div>`;
+<div class="mut">Step ${c.step} of ${c.total} done. ${c.status === 'replay' ? 'Replay: all chapters are open, with no end. Replays are not on the winner board.' : 'The case closes ' + day(c.closes) + '.'}</div></div>`;
     if (c.status === 'closed') {
       h += `<div class="sec"><div class="lab">Case closed: the solution</div><ol>${c.solution.map((s) => `<li>${esc(s.label)}: <b>${esc(s.answer)}</b></li>`).join('')}</ol></div>`;
       return h + boardBox(c);
@@ -181,7 +208,13 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
       return h + boardBox(c);
     }
     const cur = c.current;
-    if (c.intro) h += `<div class="sec story">${esc(c.intro)}</div>`;
+    if (c.intro) {
+      let t = esc(c.intro);
+      const end = 'before the case closes.';
+      if (c.status === 'open' && t.endsWith(end))
+        t = t.slice(0, -end.length) + `before the case closes in <b class="tmh-cd" data-t="${c.closes}">${clock(c.closes)}</b> (${day(c.closes)}).`;
+      h += `<div class="sec story">${t}</div>`;
+    }
     if (c.story) h += `<div class="sec story">${esc(c.story)}</div>`;
     h += `<div class="sec"><div class="lab">Chapter ${cur.chapter}: ${esc(cur.title)} · Step ${esc(cur.label)}</div>`;
     if (cur.locked) return h + `<div class="note">This chapter opens ${day(cur.opensAt)}. In ${left(cur.opensAt)}.</div></div>` + boardBox(c);
@@ -199,10 +232,49 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
     return h + hintsBox(c) + boardBox(c);
   }
 
+  // Page mode: the game fills Torn's own page area (like a Torn page), with a Torn page title.
+  // The address gets #mystery-hunt, so Back, reload and a new tab work. Torn's own content is only hidden.
+  const HASH = '#mystery-hunt';
+  const area = () => document.querySelector('.content-wrapper[role="main"]') || document.querySelector('.content-wrapper');
+  function hideTorn(w) {
+    for (const c of w.children) {
+      if (c.id === 'tmh-page' || c.dataset.tmhHid) continue;
+      c.dataset.tmhHid = c.style.display || '-';
+      c.style.display = 'none';
+    }
+  }
+  function showTorn() {
+    document.querySelectorAll('[data-tmh-hid]').forEach((c) => {
+      c.style.display = c.dataset.tmhHid === '-' ? '' : c.dataset.tmhHid;
+      delete c.dataset.tmhHid;
+    });
+  }
+  function mount(p) {
+    const w = area();
+    if (!w) {
+      p.classList.remove('pg');
+      if (p.parentNode !== document.body) document.body.appendChild(p);
+      return;
+    }
+    let pg = document.getElementById('tmh-page');
+    if (!pg) {
+      pg = document.createElement('div');
+      pg.id = 'tmh-page';
+      pg.innerHTML = '<div class="content-title m-bottom10"><h4 class="left">Mystery Hunt</h4><div class="clear"></div><hr class="page-head-delimiter"></div>';
+      w.appendChild(pg);
+    }
+    hideTorn(w);
+    p.classList.add('pg');
+    if (p.parentNode !== pg) pg.appendChild(p);
+  }
+
   function render() {
     let p = document.getElementById('tmh');
     if (!open) {
       if (p) p.remove();
+      const pg = document.getElementById('tmh-page');
+      if (pg) pg.remove();
+      showTorn();
       return;
     }
     if (!p) {
@@ -212,8 +284,8 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
       p.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && e.target.id === 'tmh-ans') act('answer');
       });
-      document.body.appendChild(p);
     }
+    mount(p);
     const typed = document.getElementById('tmh-ans');
     const keep = typed ? typed.value : '';
     let b = '';
@@ -224,6 +296,7 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
       if (S.case) b += caseBox(S.case);
       else b += `<div class="sec"><div class="lab">No case is open</div><div class="mut">${S.next ? 'Next case: <b>' + esc(S.next.title) + '</b>, ' + day(S.next.start) + '. In ' + left(S.next.start) + '.' : 'The next case is not ready yet.'}</div></div>`;
       if (S.case && S.case.status === 'closed' && S.next) b += `<div class="sec mut">Next case: <b>${esc(S.next.title)}</b>, ${day(S.next.start)}.</div>`;
+      b += pastBox();
       if (err) b += `<div class="bad">${esc(err)}</div>`;
       b += `<div class="mut">Key saved. <a href="#" data-act="newkey">Change key</a> · <a href="#" data-act="delkey">Remove key</a></div>`;
     }
@@ -234,7 +307,7 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
 
   async function refresh() {
     if (!store.get(KEY, '')) return render();
-    const r = await http('GET', '/state');
+    const r = await http('GET', '/state' + (replay ? '?case=' + encodeURIComponent(replay) : ''));
     if (r.error) {
       err = r.error;
       if (/does not accept|Put your Torn API key/.test(r.error)) S = null;
@@ -247,7 +320,18 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
 
   async function act(what, val) {
     if (busy) return;
-    if (what === 'close') return toggle(false);
+    if (what === 'close') {
+      if (location.hash === HASH) history.pushState(null, '', location.pathname + location.search);
+      return toggle(false);
+    }
+    if (what === 'play' || what === 'live') {
+      replay = what === 'play' ? val : '';
+      flash = '';
+      S = null;
+      render();
+      scrollTo(0, 0);
+      return refresh();
+    }
     if (what === 'newkey' || what === 'delkey') {
       removed = what === 'delkey';
       store.set(KEY, '');
@@ -275,7 +359,7 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
       } else if (what === 'answer' || what === 'pick') {
         const v = what === 'pick' ? val : (document.getElementById('tmh-ans').value || '').trim();
         if (!v) return;
-        const r = await http('POST', '/answer', { answer: v });
+        const r = await http('POST', '/answer', { answer: v, case: replay });
         if (r.error) flash = `<span class="bad">${esc(r.error)}</span>`;
         else if (r.wait) flash = '';
         else if (r.correct) {
@@ -303,6 +387,7 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
     if (!open || document.hidden) return;
     timer = setInterval(refresh, REFRESH);
     tick = setInterval(() => {
+      document.querySelectorAll('#tmh .tmh-cd').forEach((e) => (e.textContent = clock(+e.dataset.t)));
       if (S && S.case && ((S.case.waitUntil && S.case.waitUntil > Date.now() - 1000) || (S.case.current && S.case.current.locked))) render();
     }, 1000);
   }
@@ -333,14 +418,17 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
     row.querySelectorAll('button, [class*="listAmount"]').forEach((e) => e.remove());
     const a = row.querySelector('a');
     a.removeAttribute('i-data');
-    a.href = '#';
+    a.href = HASH;
     const name = row.querySelector('[class*="linkName"]');
     if (name) name.textContent = 'Mystery Hunt';
     const svg = row.querySelector('svg');
     if (svg) svg.outerHTML = MAG;
     a.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; // new tab: the hash opens the game there
       e.preventDefault();
-      toggle(!open);
+      if (location.hash !== HASH) history.pushState(null, '', location.pathname + location.search + HASH);
+      if (!open) toggle(true);
+      scrollTo(0, 0);
     });
     last.after(h, row);
   }
@@ -349,8 +437,16 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
     css();
     sideNav();
     setInterval(() => {
-      if (!document.hidden) sideNav();
+      if (document.hidden) return;
+      sideNav();
+      if (open && area()) hideTorn(area()); // Torn can add new parts to its page later
     }, 2000);
+    const byHash = () => {
+      if ((location.hash === HASH) !== open) toggle(location.hash === HASH);
+    };
+    addEventListener('popstate', byHash);
+    addEventListener('hashchange', byHash);
+    byHash();
     document.addEventListener('visibilitychange', () => {
       schedule();
       if (open && !document.hidden) refresh();

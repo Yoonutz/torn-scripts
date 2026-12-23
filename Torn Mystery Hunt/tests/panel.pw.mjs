@@ -11,10 +11,10 @@ const SCRIPT = readFileSync(resolve(here, '../torn-mystery-hunt.user.js'), 'utf8
 const shots = process.argv.includes('--shots');
 const now = Date.now();
 const base = {
-  player: { id: 123, name: 'Alex' }, owner: false, ownerReady: true, prices: [250000, 500000, 1000000], next: null,
+  player: { id: 123, name: 'Alex' }, unlockPrice: 2000000, past: [{ id: 'c001', no: 1, title: 'Old One', start: 1, unlocked: false }, { id: 'c002', no: 2, title: 'Old Two', start: 1, unlocked: true }], owner: false, ownerReady: true, prices: [250000, 500000, 1000000], next: null,
   case: { id: 'c001', title: 'The Potato Camera', status: 'open', start: now - 3600e3, closes: now + 5 * 86400e3, nextOpen: now + 20 * 3600e3, total: 10, step: 2, waitUntil: 0,
     board: [{ id: 1, name: 'Sherlock', at: now - 600e3, hints: 0 }, { id: 2, name: 'Watson', at: now - 300e3, hints: 2 }],
-    story: 'Correct. But the thief gave the computer back the next day.',
+    intro: 'Alex, a thief broke in. Find the thief before the case closes.', story: 'Correct. But the thief gave the computer back the next day.',
     current: { label: '2A', chapter: 2, title: 'The Tool', locked: false, opensAt: now - 1, note: 'Your Night Owls saw a small lens near the door. Which item from the Super Store has a lens?' },
     hints: [{ tier: 1, text: 'A lens is part of a camera.' }], nextHint: { tier: 2, price: 500000 } } };
 const reveal = JSON.parse(JSON.stringify(base));
@@ -29,10 +29,12 @@ async function run(width, state, name, flow) {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: shots ? 2 : 1 });
   await page.exposeFunction('__srv', (method, url, data) => {
+    (globalThis.__urls = globalThis.__urls || []).push(url + ' ' + (data || ''));
     if (url.endsWith('/answer')) return JSON.stringify(JSON.parse(data).answer.toLowerCase() === 'spy camera' ? { correct: true, line: 'x' } : { correct: false });
     return JSON.stringify(state);
   });
-  await page.setContent('<html><head></head><body style="margin:0;background:#191919;height:900px"><div style="color:#888;padding:20px;font:14px Arial">Torn page</div><div class="header"><h2>Lists</h2></div><div id="nav-friends_list"><div><a href="#"><span class="svgIconWrap"><svg></svg></span><span class="linkName">Friends</span></a></div></div></body></html>');
+  await page.route('https://www.torn.com/x.php', (r) => r.fulfill({ contentType: 'text/html', body: '<html><head></head><body style="margin:0;background:#191919;height:900px"><div style="color:#888;padding:20px;font:14px Arial">Torn page</div><div class="header"><h2>Lists</h2></div><div id="nav-friends_list"><div><a href="#"><span class="svgIconWrap"><svg></svg></span><span class="linkName">Friends</span></a></div></div></body></html>' }));
+  await page.goto('https://www.torn.com/x.php');
   await page.evaluate(() => {
     window.__gm = { 'tmh.key': 'aaaaaaaaaaaaaaaa' };
     window.GM_getValue = (k, d) => (k in __gm ? __gm[k] : d);
@@ -59,6 +61,15 @@ await run(1280, base, 'step', async (page) => {
   check(txt.includes('Hint 1: A lens is part of a camera.'), 'bought hint text missing');
   check(txt.includes('send $500k'), 'next hint price missing');
   check(txt.includes('Remove key'), 'Remove key link missing');
+  check(txt.includes('send $2m to KamiRen with the text minigame case 1'), 'unlock text missing');
+  await page.click('#tmh [data-act="play"]');
+  await page.waitForTimeout(300);
+  check(globalThis.__urls.some((u) => u.includes('/state?case=c002')), 'Play did not ask for the replay');
+  await page.click('#tmh [data-act="answer"]').catch(() => {});
+  const cd1 = await page.textContent('#tmh .tmh-cd');
+  await page.waitForTimeout(1100);
+  const cd2 = await page.textContent('#tmh .tmh-cd');
+  check(/^4d 23h 59m \d+s$/.test(cd1) && cd1 !== cd2, `countdown not ticking: ${cd1} / ${cd2}`);
   check(txt.includes('minigame hint'), 'hint text missing');
   await page.fill('#tmh-ans', 'RS232 Cable');
   await page.click('#tmh [data-act=answer]');

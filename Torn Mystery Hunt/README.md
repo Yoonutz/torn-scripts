@@ -18,6 +18,7 @@ winner board.
 | Answers | Unlimited. More than 5 answers in 1 minute: wait 1 minute. |
 | Hints | 3 for each step: nudge $250k, page $500k, answer $1m. Send the cash to [KamiRen](https://www.torn.com/profiles.php?XID=2805199) with the text `minigame hint`. The hint opens in the panel approximately 5 minutes later. Incorrect amount or text: no hint, no refund. |
 | Winner board | By finish time. The solution shows when the case closes. |
+| Closed cases | Send $2m to KamiRen with the text `minigame case N` to replay case N: all chapters open, no end, hints stay paid, not on the winner board. |
 
 ## Install
 

@@ -10,6 +10,7 @@
 <li><b>Unlimited answers.</b> More than 5 answers in 1 minute: wait 1 minute.</li>
 <li><b>Hints:</b> nudge $250k, page $500k, answer $1m. Send the cash to <a href="https://www.torn.com/profiles.php?XID=2805199">KamiRen</a> with the text <b>minigame hint</b>. The hint opens in the panel approximately 5 minutes later. Incorrect amount or text: no hint, no refund.</li>
 <li><b>Winner board</b> by finish time. The solution shows when the case closes.</li>
+<li><b>Closed cases:</b> send $2m to KamiRen with the text <b>minigame case N</b> to replay case N, with all chapters open. Replays are not on the winner board.</li>
 </ul>
 <h2>Start</h2>
 <ul>
