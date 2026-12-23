@@ -2,8 +2,10 @@
 export const DAY = 86400000;
 export const CHAPTERS_OPEN_DAYS = 5;
 export const CASE_DAYS = 6; // closes 6 days after the start, on day 7 at the same hour
-export const PRICES = [250000, 500000, 1000000];
-export const HINT_TEXT = "minigame hint";
+// Hints are paid in Xanax (not cash, so nobody gets bust-mugged): 1, 2, 3 Xanax with the text "for minigame".
+export const PRICES = [1, 2, 3];
+export const HINT_ITEM = "Xanax";
+export const HINT_TEXT = "for minigame";
 export const RATE_MAX = 5;
 export const RATE_WINDOW = 60000;
 export const RATE_WAIT = 60000;
@@ -32,6 +34,15 @@ export function parseCash(html) {
   const m = CASH.exec(String(html || ""));
   if (!m) return null;
   return { amount: Number(m[1].replace(/,/g, "")), from: Number(m[2]), name: m[3], message: (m[4] || "").trim() };
+}
+
+// "You were sent some Xanax from <a ...XID=1>A</a>", "You were sent 3x Xanax from ... with the message: for minigame"
+const ITEM = /^You were sent (some|an?|\d+x) (.+?) from <a [^>]*XID=(\d+)[^>]*>([^<]*)<\/a>(?: with the message: ([\s\S]*))?/;
+export function parseItem(html) {
+  const m = ITEM.exec(String(html || ""));
+  if (!m) return null;
+  const qty = /x$/.test(m[1]) ? Number(m[1].slice(0, -1)) : 1;
+  return { item: m[2].trim(), qty, from: Number(m[3]), name: m[4], message: (m[5] || "").trim() };
 }
 
 export function isHintText(message) {

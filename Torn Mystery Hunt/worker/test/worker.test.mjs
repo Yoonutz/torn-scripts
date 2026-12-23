@@ -58,7 +58,7 @@ test("state fills the story with the player's own data", async () => {
   assert.equal(s.case.intro, "Alex, a thief broke into your Private Island property.");
   assert.equal(s.case.current.note, "Shelf note for Alex");
   assert.equal(s.case.current.label, "1A");
-  assert.deepEqual(s.case.nextHint, { tier: 1, price: 250000 });
+  assert.deepEqual(s.case.nextHint, { tier: 1, price: 1 });
 });
 
 test("bad key is refused", async () => {
@@ -101,6 +101,8 @@ test("full case: finish puts the player on the board", async () => {
   assert.equal(s.case.board[0].name, "Alex");
 });
 
+const xa = (id, q, msg, t2) => ({ id, timestamp: t2, event: `You were sent ${q} Xanax from <a href="https://www.torn.com/profiles.php?XID=123">Alex</a>${msg ? " with the message: " + msg : ""}` });
+
 test("owner key: only the owner can save it, then paid hints open in sequence", async () => {
   const { env } = setup(-1000);
   assert.match((await call(env, "POST", "/owner", "aaaaaaaaaaaaaaaa", { key: "oooooooooooooooo" })).error, /Only the game owner/);
@@ -109,14 +111,14 @@ test("owner key: only the owner can save it, then paid hints open in sequence", 
   await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa"); // makes the player row
   const t = Math.floor(Date.now() / 1000);
   const ev = (id, amt, msg) => ({ id, timestamp: t, event: `You were sent $${amt} from <a href="https://www.torn.com/profiles.php?XID=123">Alex</a>${msg ? " with the message: " + msg : "."}` });
-  EVENTS = [ev("e1", "500,000", "minigame hint"), ev("e2", "250,000", "Minigame Hint"), ev("e3", "500,000", "minigame hint"), ev("e4", "250,000", "thanks")];
+  EVENTS = [xa("e1", "2x", "for minigame", t), ev("e0", "250,000", "minigame hint"), xa("e2", "some", "For Minigame", t), xa("e3", "2x", "for minigame.", t), xa("e4", "some", "thanks", t), { id: "e5", timestamp: t, event: 'You were sent 3x Vicodin from <a href="https://www.torn.com/profiles.php?XID=123">Alex</a> with the message: for minigame' }];
   const r = await poll(env, Date.now(), fakeTorn);
   assert.deepEqual(r.payments, ["amount does not match hint 1", "hint 1 step 0", "hint 2 step 0"]);
   const again = await poll(env, Date.now(), fakeTorn);
   assert.deepEqual(again.payments, []);
   const s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
   assert.deepEqual(s.case.hints.map((h) => h.text), ["n1", "p1"]);
-  assert.deepEqual(s.case.nextHint, { tier: 3, price: 1000000 });
+  assert.deepEqual(s.case.nextHint, { tier: 3, price: 3 });
   EVENTS = [];
 });
 
@@ -126,10 +128,10 @@ test("a hint goes to the step the player was on when paying, also after a later 
   const paid = Math.floor(Date.now() / 1000) - 1;
   await new Promise((r) => setTimeout(r, 1100));
   await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "super store" }); // moves to step 1 after paying
-  EVENTS = [{ id: "p1", timestamp: paid, event: 'You were sent $250,000 from <a href="https://www.torn.com/profiles.php?XID=123">Alex</a> with the message: minigame hint' }];
+  EVENTS = [xa("p1", "some", "for minigame", paid)];
   const r = await poll(env, Date.now(), fakeTorn);
   assert.deepEqual(r.payments, ["hint 1 step 0"]);
-  assert.deepEqual((await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).case.nextHint, { tier: 1, price: 250000 });
+  assert.deepEqual((await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).case.nextHint, { tier: 1, price: 1 });
   EVENTS = [];
 });
 
@@ -164,7 +166,7 @@ test("closed case: $2m with 'minigame case N' unlocks a replay; hints go to it; 
   assert.equal(s.case.status, "replay");
   assert.equal(s.case.current.label, "1A");
   assert.equal(s.past[0].unlocked, true);
-  EVENTS = [ev("h1", "250,000", "minigame hint")];
+  EVENTS = [xa("h1", "1x", "for minigame", t)];
   assert.deepEqual((await poll(env, Date.now(), fakeTorn)).payments, ["hint 1 step 0"]);
   for (const a of ["super store", "personal computer", "spy camera"]) assert.equal((await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: a, case: "c1" })).correct, true);
   s = await call(env, "GET", "/state?case=c1", "aaaaaaaaaaaaaaaa");
@@ -173,7 +175,7 @@ test("closed case: $2m with 'minigame case N' unlocks a replay; hints go to it; 
   assert.equal(s.case.place, null);
   // without ?case the player sees the normal (closed) case again, and a new hint payment has no target
   await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
-  EVENTS = [ev("h2", "250,000", "minigame hint")];
+  EVENTS = [xa("h2", "some", "for minigame", t)];
   assert.deepEqual((await poll(env, Date.now(), fakeTorn)).payments, ["no open case"]);
   EVENTS = [];
 });
