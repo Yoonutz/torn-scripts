@@ -185,7 +185,7 @@ test("developer tools: only the owner; free hint, solve, unlock, reset; dev fini
   assert.equal((await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).dev, undefined);
   assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "hint" })).error, /Only the game owner/);
   let s = await call(env, "GET", "/state", "oooooooooooooooo");
-  assert.deepEqual(s.dev.map((d) => d.act), ["hint", "solve", "solveall", "unlock", "reset"]);
+  assert.deepEqual(s.dev.map((d) => d.act), ["hint", "solve", "solveall", "balance", "unlock", "reset"]);
   assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "hint" })).ok, true);
   s = await call(env, "GET", "/state", "oooooooooooooooo");
   assert.deepEqual(s.case.hints.map((h) => h.tier), [1]);
@@ -215,7 +215,7 @@ test("testers: only the owner adds or removes them; a tester gets the developer 
   o = await call(env, "GET", "/state", "oooooooooooooooo");
   assert.deepEqual(o.devs, [{ id: 123, name: "Alex" }]);
   a = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
-  assert.deepEqual(a.dev.map((d) => d.act), ["hint", "solve", "solveall", "unlock", "reset"]);
+  assert.deepEqual(a.dev.map((d) => d.act), ["hint", "solve", "solveall", "balance", "unlock", "reset"]);
   assert.equal(a.devs, undefined); // a tester does not see the tester list
   assert.equal(a.case.id, "t1"); // a tester sees the test case
   assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "adddev", player: "456" })).error, /Only the game owner can/);
@@ -236,4 +236,11 @@ test("developer tools: solve the full case at once", async () => {
   assert.equal(s.case.board[0].dev, true);
   assert.match((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "solveall" })).error, /Reset it first/);
   assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "solveall" })).error, /Only the game owner/);
+});
+
+test("developer tools: add 6 Xanax to the own hint balance", async () => {
+  const { env } = setup(-1000);
+  assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "balance" })).done, "Hint balance: 6x Xanax.");
+  assert.equal((await call(env, "GET", "/state", "oooooooooooooooo")).balance, 6);
+  assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "balance" })).error, /Only the game owner/);
 });
