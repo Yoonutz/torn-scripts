@@ -60,6 +60,15 @@ await run(1280, base, 'step', async (page) => {
   const txt = await page.textContent('#tmh');
   check(txt.includes('A lens is part of a camera.') && txt.includes('Hint 3: 3x Xanax for the answer.'), 'hint lines missing');
   check(txt.includes('Time left:'), 'Time left line missing');
+  const chs = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-ch')].map((l) => l.textContent.trim().slice(0, 40)));
+  check(chs[0].startsWith('▸ ✓ Chapter 1 · Solved') && chs[1].startsWith('▾ Chapter 2: The Tool · Step 2A') && chs.slice(2).every((x) => x === '🔒 Chapter ' + x.slice(11, 12) + ' · Locked'), 'chapters: ' + JSON.stringify(chs));
+  check(!chs.some((x) => /opens|your time|in \d/.test(x)), 'locked chapter gives a time away');
+  await page.click('#tmh .tmh-tog[data-v="1"]');
+  check((await page.textContent('#tmh .tmh-ch')).includes('Chapter one story.'), 'chapter 1 did not expand');
+  await page.click('#tmh .tmh-tog[data-v="1"]');
+  await page.click('#tmh .tmh-tog[data-v="2"]');
+  check(!(await page.$('#tmh-ans')), 'chapter 2 did not collapse');
+  await page.click('#tmh .tmh-tog[data-v="2"]');
   check(await page.evaluate(() => [...document.querySelectorAll('#tmh .note a')].some((x) => x.textContent === 'Super Store' && x.href === 'https://www.torn.com/city.php')), 'Super Store link missing');
   check(/Watson finished .+?\d\d:\d\d your time \(\d\d:\d\d TCT\), 2 hints/.test(txt.replace(/\s+/g, ' ')), 'board finish time missing');
   const pars = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-par')].map((e) => e.textContent));
@@ -96,7 +105,7 @@ await run(1280, base, 'step', async (page) => {
   check((await page.textContent('#tmh')).includes('Hint 3: 3x Xanax'), 'refresh after the instant open failed');
   console.log('order:', labs.join(' | '));
   check(await page.evaluate(() => !!(__gm['tmh.cache'] && __gm['tmh.cache'].live.case)), 'case not saved for an instant open');
-  check(labs.slice(0, 6).join('|') === 'Case|Story|Chapter 2|Hints|Chapters|Winner board', 'order: ' + labs.join('|'));
+  check(labs.slice(0, 6).join('|') === 'Case|Story|Chapters|Hints|Winner board|Closed cases', 'order: ' + labs.join('|'));
   // The answer box keeps focus, text and cursor when the panel refreshes.
   await page.click('#tmh-ans');
   await page.keyboard.type('Spy Cam');

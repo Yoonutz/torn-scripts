@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.13
+// @version      1.0.14
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the winner board.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -137,6 +137,8 @@
 #tmh .chs{list-style:none;margin:0;padding:0}
 #tmh .chs li{padding:3px 0;border-bottom:1px solid rgba(128,128,128,.25)}
 #tmh .chs li:last-child{border-bottom:0}
+#tmh .tmh-tog{color:inherit;text-decoration:none;display:block}
+#tmh .tmh-chb{margin:6px 0 4px}
 #tmh.pg .b{padding:12px 14px}
 #tmh .h{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#222;border-bottom:1px solid #444;font-weight:bold;color:#fff}
 #tmh .h span{flex:1;min-width:0}
@@ -271,16 +273,32 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     sw.innerHTML = 'Developer mode: ' + (store.get('tmh.dev', false) ? '<b>ON</b>' : 'OFF');
   }
 
-  function chaptersBox(c) {
-    if (!c.current) return '';
+  // One "Chapters" card: a row for each chapter. Click a solved or open chapter to collapse or expand it.
+  // The open chapter holds the current step. Chapters not reached say only "Locked", so nothing gives the story away.
+  const flip = new Set(); // chapters the player expanded or collapsed: solved ones start collapsed, the open one expanded
+  function chaptersBox(c, step) {
+    const cur = c.current;
     const n = 5;
+    const per = Math.max(1, Math.round(c.total / n));
     const rows = [];
     for (let i = 1; i <= n; i++) {
-      const opens = c.start + (i - 1) * 86400000;
-      if (i < c.current.chapter) rows.push(`<li>✓ Chapter ${i} <span class="mut">done</span></li>`);
-      else if (i === c.current.chapter && !c.current.locked) rows.push(`<li>▶ <b>Chapter ${i}: ${esc(c.current.title)}</b> <span class="mut">open now</span></li>`);
-      else if (c.status === 'replay' || opens <= Date.now()) rows.push(`<li class="off">Chapter ${i} <span class="mut">open, after chapter ${i - 1}</span></li>`);
-      else rows.push(`<li class="off">🔒 Chapter ${i} <span class="mut">opens ${day(opens)}, in ${left(opens)}</span></li>`);
+      const done = i < cur.chapter;
+      const here = i === cur.chapter && !cur.locked;
+      if (!done && !here) {
+        rows.push(`<li class="off tmh-ch">🔒 Chapter ${i} · Locked</li>`);
+        continue;
+      }
+      const open = here !== flip.has(i);
+      const head = done ? `✓ Chapter ${i} · Solved` : `<b>Chapter ${i}: ${esc(cur.title)} · Step ${esc(cur.label)}</b>`;
+      let body = '';
+      if (open) {
+        if (here) body = step;
+        else {
+          const lines = (c.tale || []).slice(1 + (i - 1) * per, 1 + i * per);
+          body = lines.length ? lines.map((t) => `<span class="tmh-par">${linked(t)}</span>`).join('') : '<span class="mut">Solved.</span>';
+        }
+      }
+      rows.push(`<li class="tmh-ch"><a href="#" class="tmh-tog" data-act="ch" data-v="${i}">${open ? '▾' : '▸'} ${head}</a>${open ? `<div class="tmh-chb">${body}</div>` : ''}</li>`);
     }
     return `<div class="sec"><div class="lab">Chapters</div><ul class="chs">${rows.join('')}</ul></div>`;
   }
@@ -303,20 +321,18 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     }
     const cur = c.current;
     h += tale();
-    h += `<div class="sec"><div class="lab">Chapter ${cur.chapter}: ${esc(cur.title)} · Step ${esc(cur.label)}</div>`;
-    if (cur.locked) return h + `<div class="note">This chapter opens ${day(cur.opensAt)}. In ${left(cur.opensAt)}.</div></div>` + chaptersBox(c) + boardBox(c);
-    h += `<div class="note">${linked(cur.note)}</div>`;
-    (cur.cards || []).forEach((k) => (h += `<div class="card"><b>${esc(k.name)}</b>: ${esc(k.text)}</div>`));
+    if (cur.locked) return h + chaptersBox(c, '') + hintsBox(c) + boardBox(c);
+    let st = `<div class="note">${linked(cur.note)}</div>`;
+    (cur.cards || []).forEach((k) => (st += `<div class="card"><b>${esc(k.name)}</b>: ${esc(k.text)}</div>`));
     const wait = c.waitUntil && c.waitUntil > Date.now();
     if (cur.options) {
-      h += `<div class="row" style="margin-top:6px">${cur.options.map((o) => `<button class="opt" data-act="pick" data-v="${esc(o)}"${wait || busy ? ' disabled' : ''}>${esc(o)}</button>`).join('')}</div>`;
+      st += `<div class="row" style="margin-top:6px">${cur.options.map((o) => `<button class="opt" data-act="pick" data-v="${esc(o)}"${wait || busy ? ' disabled' : ''}>${esc(o)}</button>`).join('')}</div>`;
     } else {
-      h += `<div class="row" style="margin-top:6px"><input id="tmh-ans" placeholder="Your answer" autocomplete="off"${wait ? ' disabled' : ''}><button class="go" data-act="answer"${wait || busy ? ' disabled' : ''}>Send</button></div>`;
+      st += `<div class="row" style="margin-top:6px"><input id="tmh-ans" placeholder="Your answer" autocomplete="off"${wait ? ' disabled' : ''}><button class="go" data-act="answer"${wait || busy ? ' disabled' : ''}>Send</button></div>`;
     }
-    if (wait) h += `<div class="bad" style="margin-top:4px">More than 5 answers in 1 minute. Wait ${left(c.waitUntil)}.</div>`;
-    if (flash) h += `<div style="margin-top:4px">${flash}</div>`;
-    h += `</div>`;
-    return h + hintsBox(c) + chaptersBox(c) + boardBox(c);
+    if (wait) st += `<div class="bad" style="margin-top:4px">More than 5 answers in 1 minute. Wait ${left(c.waitUntil)}.</div>`;
+    if (flash) st += `<div style="margin-top:4px">${flash}</div>`;
+    return h + chaptersBox(c, st) + hintsBox(c) + boardBox(c);
   }
 
   // Page mode: the game fills Torn's own page area (like a Torn page), with a Torn page title.
@@ -457,6 +473,12 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     if (what === 'close') {
       if (location.hash === HASH) history.pushState(null, '', location.pathname + location.search);
       return toggle(false);
+    }
+    if (what === 'ch') {
+      const i = Number(val);
+      if (flip.has(i)) flip.delete(i);
+      else flip.add(i);
+      return render();
     }
     if (what === 'play' || what === 'live') {
       replay = what === 'play' ? val : '';
