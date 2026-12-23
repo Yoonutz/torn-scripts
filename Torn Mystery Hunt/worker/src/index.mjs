@@ -4,9 +4,10 @@
 //   GET  /state                        Authorization: ApiKey <player public key>; case, step, hints, board
 //   POST /answer   { answer }          same auth; checks one answer (more than 5 a minute -> 1 minute wait)
 //   POST /owner    { key }             owner only: saves the Limited key that reads hint payments
+//   ?case=<id> on /state and /answer: replay a closed case the player unlocked ($2m, "minigame case N")
 // Cron: every 5 minutes, reads the owner's events and opens paid hints.
 // Player keys are never stored: only a SHA-256 hash, to skip a Torn lookup for one day.
-import { DAY, PRICES, normalize, isCorrect, parseCash, isHintText, flatSteps, caseClock, rateGate, nextHint, fill } from "./game.mjs";
+import { DAY, CASE_DAYS, PRICES, UNLOCK_PRICE, normalize, isCorrect, parseCash, isHintText, unlockNo, caseNo, flatSteps, caseClock, rateGate, nextHint, fill } from "./game.mjs";
 
 const TORN = "https://api.torn.com/v2";
 const CORS = {
@@ -89,6 +90,36 @@ async function cases(env, now, pid = null) {
   return { cur: parse(cur), next: parse(next) };
 }
 
+const parseRow = (r) => (r ? { id: r.id, start: r.start, data: JSON.parse(r.data) } : null);
+
+async function unlocked(env, caseId, pid) {
+  return !!(await env.DB.prepare("SELECT 1 FROM unlocks WHERE case_id = ? AND player = ?").bind(caseId, pid).first());
+}
+
+// The case this request is about: a replay of an unlocked closed case (want), else the normal case.
+async function pick(env, me, now, want) {
+  const { cur, next } = await cases(env, now, me.id);
+  if (want && caseNo(want)) {
+    const r = parseRow(await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(want).first());
+    if (r && caseClock(r.start, now).status === "closed" && (await unlocked(env, r.id, me.id))) return { cur: r, next, replay: true };
+  }
+  return { cur, next, replay: false };
+}
+
+// A replay has all chapters open and no end.
+function clockOf(c, now, replay) {
+  const k = caseClock(c.start, now);
+  return replay ? { status: "replay", open: 99, closes: k.closes, nextOpen: 0 } : k;
+}
+
+// Closed public cases, newest first, with the player's unlock state.
+async function past(env, me, now) {
+  const r = await env.DB.prepare("SELECT id, start, json_extract(data, '$.title') AS title FROM cases WHERE start <= ? ORDER BY start DESC LIMIT 50").bind(now - CASE_DAYS * DAY).all();
+  const u = await env.DB.prepare("SELECT case_id FROM unlocks WHERE player = ?").bind(me.id).all();
+  const mine = new Set((u.results || []).map((x) => x.case_id));
+  return (r.results || []).filter((x) => caseNo(x.id)).map((x) => ({ id: x.id, no: caseNo(x.id), title: x.title, start: x.start, unlocked: mine.has(x.id) }));
+}
+
 async function progress(env, caseId, pid) {
   const r = await env.DB.prepare("SELECT step, done_at, wait_until FROM progress WHERE case_id = ? AND player = ?").bind(caseId, pid).first();
   return r || { step: 0, done_at: null, wait_until: 0 };
@@ -99,17 +130,20 @@ async function bought(env, caseId, pid, step) {
   return (r.results || []).map((x) => x.tier);
 }
 
-async function board(env, caseId) {
+// The winner board counts only finishes before the case closed: replays are not on it.
+async function board(env, caseId, closes) {
   const r = await env.DB.prepare(
-    "SELECT p.player AS id, pl.name AS name, p.done_at AS at, (SELECT COUNT(*) FROM hints h WHERE h.case_id = p.case_id AND h.player = p.player) AS hints FROM progress p LEFT JOIN players pl ON pl.id = p.player WHERE p.case_id = ? AND p.done_at IS NOT NULL ORDER BY p.done_at ASC LIMIT 50",
+    "SELECT p.player AS id, pl.name AS name, p.done_at AS at, (SELECT COUNT(*) FROM hints h WHERE h.case_id = p.case_id AND h.player = p.player) AS hints FROM progress p LEFT JOIN players pl ON pl.id = p.player WHERE p.case_id = ? AND p.done_at IS NOT NULL AND p.done_at < ? ORDER BY p.done_at ASC LIMIT 50",
   )
-    .bind(caseId)
+    .bind(caseId, closes)
     .all();
   return r.results || [];
 }
 
-export async function state(env, me, now) {
-  const { cur, next } = await cases(env, now, me.id);
+export async function state(env, me, now, want = "") {
+  const { cur, next, replay } = await pick(env, me, now, want);
+  if (replay) await env.DB.prepare("INSERT INTO active (player, case_id) VALUES (?, ?) ON CONFLICT(player) DO UPDATE SET case_id = excluded.case_id").bind(me.id, cur.id).run();
+  else await env.DB.prepare("DELETE FROM active WHERE player = ?").bind(me.id).run();
   const out = {
     player: { id: me.id, name: me.name },
     owner: String(me.id) === String(env.OWNER),
@@ -117,13 +151,15 @@ export async function state(env, me, now) {
     prices: PRICES,
     next: next ? { title: next.data.title, start: next.start } : null,
     case: null,
+    unlockPrice: UNLOCK_PRICE,
+    past: await past(env, me, now),
   };
   if (!cur) return out;
   const steps = flatSteps(cur.data);
-  const clock = caseClock(cur.start, now);
+  const clock = clockOf(cur, now, replay);
   const pr = await progress(env, cur.id, me.id);
-  const c = { id: cur.id, title: cur.data.title, status: clock.status, start: cur.start, closes: clock.closes, nextOpen: clock.nextOpen, total: steps.length, step: pr.step, waitUntil: pr.wait_until > now ? pr.wait_until : 0 };
-  c.board = await board(env, cur.id);
+  const c = { no: caseNo(cur.id), id: cur.id, title: cur.data.title, status: clock.status, start: cur.start, closes: clock.closes, nextOpen: clock.nextOpen, total: steps.length, step: pr.step, waitUntil: pr.wait_until > now ? pr.wait_until : 0 };
+  c.board = await board(env, cur.id, clock.closes);
   if (pr.done_at) {
     c.doneAt = pr.done_at;
     c.place = c.board.findIndex((b) => b.id === me.id) + 1 || null;
@@ -150,11 +186,11 @@ export async function state(env, me, now) {
   return out;
 }
 
-export async function answer(env, me, text, now) {
-  const { cur } = await cases(env, now, me.id);
+export async function answer(env, me, text, now, want = "") {
+  const { cur, replay } = await pick(env, me, now, want);
   if (!cur) return { error: "No case is open." };
-  const clock = caseClock(cur.start, now);
-  if (clock.status !== "open") return { error: "This case is closed." };
+  const clock = clockOf(cur, now, replay);
+  if (clock.status !== "open" && !replay) return { error: "This case is closed." };
   const steps = flatSteps(cur.data);
   const pr = await progress(env, cur.id, me.id);
   if (pr.done_at) return { error: "You solved this case." };
@@ -196,12 +232,32 @@ export async function poll(env, now, fetcher = fetch) {
   for (const ev of events) {
     last = Math.max(last, ev.timestamp || 0);
     const cash = parseCash(ev.event);
-    if (!cash || !isHintText(cash.message)) continue;
+    const no = cash ? unlockNo(cash.message) : 0;
+    if (!cash || (!no && !isHintText(cash.message))) continue;
     const seen = await env.DB.prepare("SELECT 1 FROM payments WHERE event_id = ?").bind(ev.id).first();
     if (seen) continue;
     let result = "no open case";
-    const { cur } = await cases(env, now, cash.from);
-    if (cur && caseClock(cur.start, now).status === "open") {
+    let cur = null;
+    if (no) {
+      const all = (await env.DB.prepare("SELECT id, start FROM cases").all()).results || [];
+      const r = all.find((x) => caseNo(x.id) === no);
+      if (!r || caseClock(r.start, now).status !== "closed") result = "case " + no + " is not closed";
+      else if (cash.amount !== UNLOCK_PRICE) result = "amount does not match unlock";
+      else {
+        await env.DB.prepare("INSERT OR IGNORE INTO unlocks (case_id, player, at) VALUES (?, ?, ?)").bind(r.id, cash.from, ev.timestamp * 1000).run();
+        result = "unlock " + r.id;
+      }
+    } else {
+      // A hint goes to the replay the player had open last, else to the open case.
+      const a = await env.DB.prepare("SELECT case_id FROM active WHERE player = ?").bind(cash.from).first();
+      const r = a && parseRow(await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(a.case_id).first());
+      if (r && caseClock(r.start, now).status === "closed" && (await unlocked(env, r.id, cash.from))) cur = r;
+      else {
+        const c = (await cases(env, now, cash.from)).cur;
+        if (c && caseClock(c.start, now).status === "open") cur = c;
+      }
+    }
+    if (cur) {
       // The hint is for the step the player was on when the cash was sent, not when this poll runs.
       const paidAt = ev.timestamp * 1000;
       const at = await env.DB.prepare("SELECT MAX(step) AS step FROM step_log WHERE case_id = ? AND player = ? AND at <= ?").bind(cur.id, cash.from, paidAt).first();
@@ -258,11 +314,11 @@ export default {
       if (req.method === "GET" && url.pathname === "/state") {
         const last = Number((await meta(env, "events_at")) || 0);
         if (now - last > POLL_GAP && ctx && ctx.waitUntil) ctx.waitUntil(poll(env, now, fetcher).catch(() => {}));
-        return json(await state(env, me, now));
+        return json(await state(env, me, now, url.searchParams.get("case") || ""));
       }
       if (req.method === "POST" && url.pathname === "/answer") {
         const body = await req.json().catch(() => ({}));
-        return json(await answer(env, me, body.answer, now));
+        return json(await answer(env, me, body.answer, now, body.case || ""));
       }
       if (req.method === "POST" && url.pathname === "/owner") return ownerKey(env, me, await req.json().catch(() => ({})), fetcher);
       return fail(404, "Not found.");

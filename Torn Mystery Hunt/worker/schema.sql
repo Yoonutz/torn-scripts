@@ -9,3 +9,5 @@ CREATE TABLE IF NOT EXISTS hints (case_id TEXT, player INTEGER, step INTEGER, ti
 CREATE TABLE IF NOT EXISTS payments (event_id TEXT PRIMARY KEY, player INTEGER, amount INTEGER, at INTEGER, result TEXT);
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS step_log (case_id TEXT, player INTEGER, step INTEGER, at INTEGER, PRIMARY KEY (case_id, player, step));
+CREATE TABLE IF NOT EXISTS unlocks (case_id TEXT, player INTEGER, at INTEGER, PRIMARY KEY (case_id, player));
+CREATE TABLE IF NOT EXISTS active (player INTEGER PRIMARY KEY, case_id TEXT);
