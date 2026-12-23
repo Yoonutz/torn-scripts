@@ -85,10 +85,10 @@ test("fill puts the player's data in the text, with fallbacks", () => {
   assert.equal(fill("{property}", {}), "home");
 });
 
-test("tale adds one paragraph for each solved chapter, and the outro at the end", () => {
-  const d = { intro: "Hi {name}.", outro: "Bye.", chapters: [{ tale: "One.", steps: [{}, {}] }, { tale: "Two.", steps: [{}, {}] }] };
+test("tale adds one paragraph for each solved step, and the outro at the end", () => {
+  const d = { intro: "Hi {name}.", outro: "Bye.", chapters: [{ steps: [{ tale: "1A." }, { tale: "1B." }] }, { steps: [{ tale: "2A." }, {}] }] };
   assert.deepEqual(tale(d, 0, false, { name: "Al" }), ["Hi Al."]);
-  assert.deepEqual(tale(d, 1, false, {}), ["Hi detective."]);
-  assert.deepEqual(tale(d, 2, false, {}), ["Hi detective.", "One."]);
-  assert.deepEqual(tale(d, 4, true, {}), ["Hi detective.", "One.", "Two.", "Bye."]);
+  assert.deepEqual(tale(d, 1, false, {}), ["Hi detective.", "1A."]);
+  assert.deepEqual(tale(d, 3, false, {}), ["Hi detective.", "1A.", "1B.", "2A."]);
+  assert.deepEqual(tale(d, 4, true, {}), ["Hi detective.", "1A.", "1B.", "2A.", "Bye."]);
 });
