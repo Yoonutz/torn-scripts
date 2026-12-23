@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.9
+// @version      1.0.10
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.9';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.10';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -328,7 +328,9 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       const done = i < cur.chapter;
       const here = i === cur.chapter && !cur.locked;
       if (!done && !here) {
-        rows.push(`<li class="off tmh-ch">🔒 Chapter ${i} · Locked<ul class="chs tmh-sts">${sub(i, 0)}</ul></li>`);
+        // Locked chapters start collapsed. A click shows their locked steps.
+        const lo = flip.has(i);
+        rows.push(`<li class="off tmh-ch"><a href="#" class="tmh-tog" data-act="ch" data-v="${i}">${lo ? '▾' : '▸'} 🔒 Chapter ${i} · Locked</a>${lo ? `<ul class="chs tmh-sts">${sub(i, 0)}</ul>` : ''}</li>`);
         continue;
       }
       const open = here !== flip.has(i);

@@ -61,7 +61,7 @@ await run(1280, base, 'step', async (page) => {
   check(txt.includes('A lens is part of a camera.') && txt.includes('Hint 3: 3x Xanax for the answer.'), 'hint lines missing');
   check(txt.includes('Time left:'), 'Time left line missing');
   const chs = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-ch')].map((l) => l.textContent.trim().slice(0, 40)));
-  check(chs[0].startsWith('▸ ✓ Chapter 1 · Solved') && chs[1].startsWith('▾ Chapter 2: The Tool') && chs.slice(2).every((x) => x.startsWith('🔒 Chapter ' + x.slice(11, 12) + ' · Locked') && x.includes('🔒 Step ' + x.slice(11, 12) + 'A · Locked')), 'chapters: ' + JSON.stringify(chs));
+  check(chs[0].startsWith('▸ ✓ Chapter 1 · Solved') && chs[1].startsWith('▾ Chapter 2: The Tool') && chs.slice(2).every((x) => x === '▸ 🔒 Chapter ' + x.slice(13, 14) + ' · Locked'), 'chapters: ' + JSON.stringify(chs));
   check(!chs.some((x) => /opens|your time|in \d/.test(x)), 'locked chapter gives a time away');
   await page.click('#tmh .tmh-tog[data-v="1"]');
   check((await page.textContent('#tmh .tmh-ch')).includes('Chapter one story.'), 'chapter 1 did not expand');
@@ -69,6 +69,10 @@ await run(1280, base, 'step', async (page) => {
   await page.click('#tmh .tmh-tog[data-v="2"]');
   check(!(await page.$('#tmh-ans')), 'chapter 2 did not collapse');
   await page.click('#tmh .tmh-tog[data-v="2"]');
+  await page.click('#tmh .tmh-tog[data-v="3"]');
+  check((await page.textContent('#tmh')).includes('🔒 Step 3A · Locked'), 'locked chapter 3 did not expand');
+  await page.click('#tmh .tmh-tog[data-v="3"]');
+  check(!(await page.textContent('#tmh')).includes('Step 3A'), 'locked chapter 3 did not collapse');
   check(await page.evaluate(() => [...document.querySelectorAll('#tmh .note a')].some((x) => x.textContent === 'Super Store' && x.href === 'https://www.torn.com/city.php')), 'Super Store link missing');
   const lb = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tr')].map((r) => [...r.children].map((c) => c.textContent.trim())));
   check(lb[0].join('|') === 'Position|Player|Finished' && lb[2][0] === '#2 🥈' && lb[2][1] === 'Watson' && /^\w{3}, \w{3} \d+, \d\d:\d\d TCT$/.test(lb[2][2]) && !txt.includes(' hints'), 'leaderboard: ' + JSON.stringify(lb));
