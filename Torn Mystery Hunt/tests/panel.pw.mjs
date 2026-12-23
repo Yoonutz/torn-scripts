@@ -61,7 +61,7 @@ await run(1280, base, 'step', async (page) => {
   check(txt.includes('A lens is part of a camera.') && txt.includes('Hint 3: 3x Xanax for the answer.'), 'hint lines missing');
   check(txt.includes('Time left:'), 'Time left line missing');
   const pars = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-par')].map((e) => e.textContent));
-  check(pars.length === 4 && pars[1] === 'Chapter one story.' && pars[3].startsWith('Time left:'), 'story paragraphs: ' + JSON.stringify(pars));
+  check(pars.length === 3 && pars[1] === 'Chapter one story.', 'story paragraphs: ' + JSON.stringify(pars));
   check(!txt.includes('gave the computer back'), 'old step line shown with a tale');
   check(!txt.includes('$500k') && !txt.includes('minigame hint'), 'old cash hint text');
   check(txt.includes('Remove key'), 'Remove key link missing');
@@ -94,7 +94,7 @@ await run(1280, base, 'step', async (page) => {
   check((await page.textContent('#tmh')).includes('Hint 3: 3x Xanax'), 'refresh after the instant open failed');
   console.log('order:', labs.join(' | '));
   check(await page.evaluate(() => !!(__gm['tmh.cache'] && __gm['tmh.cache'].live.case)), 'case not saved for an instant open');
-  check(labs.slice(0, 6).join('|') === 'Story|Case|Chapter 2|Hints|Chapters|Winner board', 'order: ' + labs.join('|'));
+  check(labs.slice(0, 6).join('|') === 'Case|Story|Chapter 2|Hints|Chapters|Winner board', 'order: ' + labs.join('|'));
   await page.fill('#tmh-ans', 'RS232 Cable');
   await page.click('#tmh [data-act=answer]');
   await page.waitForFunction(() => document.getElementById('tmh').textContent.includes('Not correct'));
