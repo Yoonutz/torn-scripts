@@ -8,6 +8,9 @@
 //   ?case=<id> on /state and /answer: replay a closed case the player unlocked (3x Xanax, "minigame case N")
 //   POST /hint     { case }            spends the Xanax hint balance on the next hint of the current step
 //   POST /unlock   { case }            spends 3 credits of the balance on a past (closed) case
+//   GET  /pic?id=<case id>             no key: { src } = the case picture as a data URL (D1 table pics;
+//                                      the first call copies it from the public repo, pics/<id>.jpg,
+//                                      or the shared pics/case.jpg when the case has no own picture)
 // Cron: every 5 minutes, reads the owner's events: hint Xanax goes to the player's balance.
 // Player keys are never stored: only a SHA-256 hash, to skip a Torn lookup for one day.
 import { DAY, CASE_DAYS, PRICES, UNLOCK_PRICE, UNLOCK_XANAX, normalize, isCorrect, parseCash, parseItem, isHintText, HINT_ITEM, unlockNo, caseNo, flatSteps, chapterDay, chapterOpen, caseClock, rateGate, fill, tale } from "./game.mjs";
@@ -21,6 +24,7 @@ const CORS = {
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
 };
 const POLL_GAP = 60000;
+const PIC_URL = "https://raw.githubusercontent.com/Yoonutz/torn-scripts/main/Torn%20Mystery%20Hunt/pics/";
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...CORS } });
@@ -545,11 +549,34 @@ async function ownerKey(env, me, body, fetcher) {
   return json({ ok: true });
 }
 
+// A case picture: kept in D1 as a data URL. The first call copies it from the public repo.
+export async function picture(env, id, now, fetcher = fetch) {
+  if (!/^[a-z0-9]{1,12}$/.test(id || "")) return null;
+  const row = await env.DB.prepare("SELECT src FROM pics WHERE id = ?").bind(id).first();
+  if (row) return row.src;
+  const known = await env.DB.prepare("SELECT 1 FROM cases WHERE id = ?").bind(id).first();
+  if (!known) return null;
+  let r = await fetcher(PIC_URL + id + ".jpg");
+  if (!r.ok) r = await fetcher(PIC_URL + "case.jpg"); // a case with no own picture gets the shared one
+  if (!r.ok) return null;
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  const src = "data:image/jpeg;base64," + btoa(bin);
+  await env.DB.prepare("INSERT OR REPLACE INTO pics (id, src, at) VALUES (?, ?, ?)").bind(id, src, now).run();
+  return src;
+}
+
 export default {
   async fetch(req, env, ctx, fetcher = fetch) {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     const url = new URL(req.url);
     if (url.pathname === "/health") return json({ ok: true });
+    if (req.method === "GET" && url.pathname === "/pic") {
+      const src = await picture(env, url.searchParams.get("id"), Date.now(), fetcher).catch(() => null);
+      if (!src) return fail(404, "No picture.");
+      return new Response(JSON.stringify({ src }), { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=86400", ...CORS } });
+    }
     if (env.PER_IP) {
       const ip = req.headers.get("CF-Connecting-IP") || "x";
       const { success } = await env.PER_IP.limit({ key: ip });
