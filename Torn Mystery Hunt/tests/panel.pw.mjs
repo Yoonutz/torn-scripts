@@ -1,5 +1,5 @@
 // Game page test with a fake server. Run: node "Torn Mystery Hunt/tests/panel.pw.mjs" [--shots]
-// PC (1280 px): "Story first" layout. Phone (390 px): "Phone stack" layout. Checks: no horizontal scroll,
+// The same "Story first" layout on PC (1280 px) and phone (390 px). Checks: no horizontal scroll,
 // first case pick, answer flow, hints, suspect cards, other cases, demo case, leaderboard, developer switch.
 import { readFileSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -94,13 +94,11 @@ async function common(page, name) {
   check(urls.some((u) => u.includes('/state?case=demo')), 'Play demo did not ask the demo');
   await browser.close();
 }
-{ // Phone, weekly case
+{ // Phone: the same layout as on PC
   const { browser, page } = await open(390, base);
-  await page.waitForSelector('#tmh .tmh-big');
+  await page.waitForSelector('#tmh .tmh-ring');
   const t = await page.textContent('#tmh');
-  check((await page.locator('#tmh .tmh-av').count()) === 5 && (await page.locator('#tmh .tmh-av.on').count()) === 1, 'avatars');
-  check((await page.locator('#tmh .tmh-hcir').count()) === 3 && t.includes('Hint 1: A lens'), 'hint circles');
-  check(!(await page.$('#tmh .tmh-ring')) && (await page.locator('#tmh .tmh-fold').count()) >= 4, 'phone folds');
+  check((await page.locator('#tmh .tmh-hc').count()) === 3 && (await page.locator('#tmh .tmh-tile').count()) === 4 && t.includes('A lens is part of a camera.'), 'phone layout');
   await common(page, 'phone-step');
   await browser.close();
 }
