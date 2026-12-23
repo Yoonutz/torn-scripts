@@ -75,7 +75,7 @@ async function common(page, name) {
   const t = await page.textContent('#tmh');
   check(t.includes('Previous story (2)') && t.includes('Chapter two story.') && t.includes('Chapter 2: The Tool · The lens'), 'story or step head');
   check(/Time left: 4d 23h 59m \d+s/.test(t), 'time left');
-  check((await page.locator('#tmh .tmh-hl').count()) === 4 && t.includes('Balance4 credits') && t.includes('Hint 22 credits') && t.includes('A lens is part of a camera.') && t.includes('mystery hunt minigame'), 'hint cards');
+  check((await page.locator('#tmh .tmh-hl').count()) === 4 && t.includes('Balance4 credits') && t.includes('Hint 2: The Torn page where the answer isCosts: 2 credits') && t.indexOf('Purchase credits') < t.indexOf('Hint 1:') && t.indexOf('Balance') < t.indexOf('Purchase credits') && t.includes('A lens is part of a camera.') && t.includes('mystery hunt minigame'), 'hint cards');
   check(t.includes('Chapter 1: The Shelf') && t.includes('2/2 steps') && t.includes('Chapter 2: The Tool') && t.includes('Current step') && !t.includes('The receipt') && !t.includes('Progress'), 'chapter list');
   // Transaction history: folded, opens nested under the Balance row, Torn event-log rows with TCT time
   check(!t.includes('You bought the past case'), 'history must start folded');
@@ -89,7 +89,7 @@ async function common(page, name) {
   check(Math.abs(r[0] - r[1]) < 1.5 && Math.abs(r[2] - r[3]) < 1.5, 'right edges: history/buy ' + r[0] + '/' + r[1] + ', case buy/count ' + r[2] + '/' + r[3]);
   await page.click('#tmh [data-act="hist"]');
   check(!(await page.textContent('#tmh')).includes('You bought the past case'), 'history does not fold');
-  const hh = await page.$$eval('#tmh .tmh-hl', (l) => l.map((x) => Math.round(x.getBoundingClientRect().height)));
+  const hh = await page.$$eval('#tmh .tmh-hrows .tmh-hl', (l) => l.map((x) => Math.round(x.getBoundingClientRect().height)));
   check(new Set(hh).size === 1, 'hint rows not the same height: ' + hh.join(','));
   await page.click('#tmh [data-act="ch"][data-v="1"]');
   check((await page.textContent('#tmh')).includes('The receipt'), 'chapter 1 does not open');

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.32
+// @version      1.0.33
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.32';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.33';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -221,6 +221,11 @@
 #tmh .tmh-hls{margin-bottom:6px}
 #tmh .tmh-hend{margin-left:auto;text-align:right}
 #tmh .tmh-hls{display:grid;grid-auto-rows:1fr}
+#tmh .tmh-hrows{margin:10px 0 0;border-top:1px solid rgba(128,128,128,.25)}
+#tmh .tmh-hrows .tmh-hl:last-child{border-bottom:0}
+#tmh .tmh-hd{display:flex;flex-direction:column;gap:2px;min-width:0}
+#tmh .tmh-hi{display:inline-flex;color:#bbb}
+#tmh .tmh-hl.off .tmh-hd,#tmh .tmh-hl.off .tmh-hi{opacity:.55}
 #tmh .tmh-cl{display:grid;grid-template-columns:32px minmax(0,190px) 1fr minmax(40px,auto);align-items:center;gap:4px 12px;padding:8px 10px;border-bottom:1px solid #222;cursor:pointer}
 #tmh .tmh-cl:last-child{border-bottom:0}
 #tmh .tmh-cl.cur{background:rgba(255,255,255,.05);cursor:default}
@@ -433,6 +438,8 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
   // The one place that tells how to buy credits (hints and past cases are paid with credits).
   const COPY_TEXT = 'mystery hunt minigame';
   const creditLine = () => `<div class="mut tmh-cred"><div>Purchase credits with Xanax. 1 Xanax = 1 credit.</div><div>Xanax sent to ${who()} with the message <b>"${COPY_TEXT}"</b> counts as a credit purchase. Xanax sent without the message counts as a donation and is greatly appreciated.</div><div class="tmh-copy"><button class="go" data-act="copy">Copy message</button>${copyMsg ? `<span class="ok">${copyMsg}</span>` : ''}</div></div>`;
+  // What each hint gives (the same for all steps).
+  const HINT_WHAT = ['A small push to the right idea', 'The Torn page where the answer is', 'The answer'];
   const cr = (n) => n + (n === 1 ? ' credit' : ' credits');
   const blackBox = (title, inner, right, cls) => `<div class="tmh-box ${cls || ''}"><div class="title-black top-round tmh-tb"><span>${title}</span>${right ? `<span class="tmh-tbr">${right}</span>` : ''}</div><div class="cont bottom-round cont-gray tmh-in">${inner}</div></div>`;
   // Hints: one row for each hint, as the rows of the Missions rewards list.
@@ -442,11 +449,12 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       let end;
       if (t in h.got) end = `<span class="tmh-htx">${linked(h.got[t])}</span>`;
       else if (t === h.next) end = `<button class="go" data-act="buy"${(!h.free && h.bal < t) || busy ? ' disabled' : ''}>${h.free ? 'Open' : 'Buy'}</button>`;
-      else end = `<span class="mut tmh-ico">${ICON.lock}</span>`;
-      return `<div class="tmh-hl"><b>Hint ${t}</b><span class="tmh-price">${h.free ? 'Free' : cr(t)}</span><span class="tmh-hend">${end}</span></div>`;
+      else end = '';
+      const ico = t in h.got ? ICON.done : ICON.lock;
+      return `<div class="tmh-hl${t in h.got || t === h.next ? '' : ' off'}"><span class="tmh-hi">${ico}</span><div class="tmh-hd"><div><b>Hint ${t}:</b> ${HINT_WHAT[t - 1]}</div><div class="mut">Costs: <span class="tmh-price">${h.free ? 'Free' : cr(t)}</span></div></div><span class="tmh-hend">${end}</span></div>`;
     }).join('');
     const bal = `<div class="tmh-hls"><div class="tmh-hl"><b>Balance</b><span class="tmh-price">${cr(h.bal)}</span><span class="tmh-hend"><button class="go" data-act="hist">${histOpen ? 'Hide history' : 'Transaction history'}</button></span></div></div>`;
-    return blackBox('Hints', bal + (histOpen ? histList() : '') + `<div class="tmh-hls">${rows}</div>` + creditLine());
+    return blackBox('Hints', bal + (histOpen ? histList() : '') + creditLine() + `<div class="tmh-hls tmh-hrows">${rows}</div>`);
   }
   // The credit history, newest first, as the rows of the Torn event log (time in TCT, as Torn shows it).
   function histList() {
