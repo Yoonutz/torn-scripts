@@ -60,6 +60,8 @@ await run(1280, base, 'step', async (page) => {
   const txt = await page.textContent('#tmh');
   check(txt.includes('A lens is part of a camera.') && txt.includes('Hint 3: 3x Xanax for the answer.'), 'hint lines missing');
   check(txt.includes('Time left:'), 'Time left line missing');
+  check(await page.evaluate(() => [...document.querySelectorAll('#tmh .note a')].some((x) => x.textContent === 'Super Store' && x.href === 'https://www.torn.com/city.php')), 'Super Store link missing');
+  check(/Watson finished .+?\d\d:\d\d your time \(\d\d:\d\d TCT\), 2 hints/.test(txt.replace(/\s+/g, ' ')), 'board finish time missing');
   const pars = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-par')].map((e) => e.textContent));
   check(pars.length === 3 && pars[1] === 'Chapter one story.', 'story paragraphs: ' + JSON.stringify(pars));
   check(!txt.includes('gave the computer back'), 'old step line shown with a tale');
@@ -127,6 +129,12 @@ await run(1280, devState, 'dev', async (page) => {
   await page.click('#tmh [data-act="dev"]');
   await page.waitForTimeout(300);
   check(globalThis.__urls.some((u) => u.includes('/dev') && u.includes('"act":"hint"')), 'dev button did not call /dev');
+});
+const big = JSON.parse(JSON.stringify(base));
+big.case.board = Array.from({ length: 20 }, (_, i) => ({ id: i === 11 ? 123 : 1000 + i, name: 'P' + (i + 1), at: Date.now() - (20 - i) * 60e3, hints: 0 }));
+await run(1280, big, 'board', async (page) => {
+  const rows = await page.evaluate(() => [...[...document.querySelectorAll('#tmh .lab, #tmh .title-black')].find((e) => e.textContent === 'Winner board').parentElement.querySelectorAll('li')].map((l) => l.textContent.split(' finished')[0].trim()));
+  check(rows.join('|') === '🥇 P1|🥈 P2|🥉 P3|#4 P4|#5 P5|...|#12 P12|...|#20 P20', 'board rows: ' + rows.join('|'));
 });
 await run(1280, base, 'nodev', async (page) => check(!(await page.$('#tmh-devsw')), 'dev switch shows for a normal player'));
 if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.11
+// @version      1.0.12
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the winner board.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -85,6 +85,16 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const money = (n) => (n >= 1e6 ? '$' + n / 1e6 + 'm' : '$' + n / 1e3 + 'k');
   const two = (n) => String(n).padStart(2, '0');
+  // Key words in the story, steps and hints link to the Torn page where the player goes next.
+  // Shops without a known direct link go to the City map, where each shop is.
+  const CITY = 'https://www.torn.com/city.php';
+  const LINKS = [
+    ["Bits 'n' Bobs", 'https://www.torn.com/shops.php?step=bitsnbobs'],
+    ['Super Store', CITY], ['Pharmacy', CITY], ['Post Office', CITY], ["Sally's Sweet Shop", CITY], ['Jewelry Store', CITY],
+    ['Print Store', CITY], ["Big Al's Gun Shop", CITY], ['TC Clothing', CITY], ['Torn City', CITY],
+  ];
+  const LINK_RE = new RegExp(LINKS.map(([w]) => esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
+  const linked = (s) => esc(s).replace(LINK_RE, (m) => `<a href="${LINKS.find(([w]) => esc(w) === m)[1]}" target="_blank" rel="noopener">${m}</a>`);
   function when(ms) {
     const d = new Date(ms);
     return two(d.getHours()) + ':' + two(d.getMinutes()) + ' your time (' + two(d.getUTCHours()) + ':' + two(d.getUTCMinutes()) + ' TCT)';
@@ -188,7 +198,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     const rows = STAGES.map((what, i) => {
       const t = i + 1;
       const head = `<b>Hint ${t}:</b> ${t}x Xanax ${what}.`;
-      if (t in got) return `<li>✓ ${head} → <i>${esc(got[t])}</i></li>`;
+      if (t in got) return `<li>✓ ${head} → <i>${linked(got[t])}</i></li>`;
       if (t === next) return `<li>🔒 ${head}</li>`;
       return `<li class="off">🔒 ${head} Opens after Hint ${t - 1}.</li>`;
     }).join('');
@@ -200,11 +210,18 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     const b = c.board || [];
     if (!b.length) return `<div class="sec"><div class="lab">Winner board</div><div class="mut">Nobody found the thief yet.</div></div>`;
     const medal = ['🥇', '🥈', '🥉'];
-    const rows = b
-      .slice(0, 10)
-      .map((x, i) => `<li>${medal[i] || ''} <a href="https://www.torn.com/profiles.php?XID=${x.id}" target="_blank" rel="noopener">${esc(x.name || x.id)}</a> <span class="mut">${when(x.at)}, ${x.hints} hint${x.hints === 1 ? '' : 's'}</span></li>`)
-      .join('');
-    return `<div class="sec"><div class="lab">Winner board</div><ol>${rows}</ol></div>`;
+    // Places 1-3 with medals, 4-5 with numbers, then "...", the player's own place, "...", and the last place.
+    const me = S && S.player ? String(S.player.id) : '';
+    const mine = b.findIndex((x) => String(x.id) === me);
+    const show = [...new Set([0, 1, 2, 3, 4, mine, b.length - 1])].filter((i) => i >= 0 && i < b.length).sort((x, y) => x - y);
+    const row = (x, i) =>
+      `<li${String(x.id) === me ? ' class="ok"' : ''}>${medal[i] || '#' + (i + 1)} <a href="https://www.torn.com/profiles.php?XID=${x.id}" target="_blank" rel="noopener">${esc(x.name || x.id)}</a> <span class="mut">finished ${day(x.at)}, ${x.hints} hint${x.hints === 1 ? '' : 's'}</span></li>`;
+    let rows = '';
+    show.forEach((i, k) => {
+      if (k && i > show[k - 1] + 1) rows += '<li class="mut">...</li>';
+      rows += row(b[i], i);
+    });
+    return `<div class="sec"><div class="lab">Winner board</div><ul class="chs">${rows}</ul></div>`;
   }
 
   // Closed cases: unlock with $2m and "minigame case N", then play them as a replay.
@@ -277,7 +294,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     // The story grows: the intro, one paragraph for each solved chapter, the outro at the end.
     const pars = (c.tale && c.tale.length ? c.tale : [[c.intro, c.story].filter(Boolean).join(' ')]).filter(Boolean);
     // Order: Case (with Time left), Story, the current step, hints, chapters, winner board.
-    const tale = () => (pars.length ? `<div class="sec"><div class="lab">Story</div>${pars.map((t) => `<span class="tmh-par">${esc(t)}</span>`).join('')}</div>` : '');
+    const tale = () => (pars.length ? `<div class="sec"><div class="lab">Story</div>${pars.map((t) => `<span class="tmh-par">${linked(t)}</span>`).join('')}</div>` : '');
     if (c.doneAt) {
       h += tale();
       h += `<div class="sec"><div class="ok">You found the thief${c.place ? ': place ' + c.place : ''}.</div></div>`;
@@ -287,7 +304,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     h += tale();
     h += `<div class="sec"><div class="lab">Chapter ${cur.chapter}: ${esc(cur.title)} · Step ${esc(cur.label)}</div>`;
     if (cur.locked) return h + `<div class="note">This chapter opens ${day(cur.opensAt)}. In ${left(cur.opensAt)}.</div></div>` + chaptersBox(c) + boardBox(c);
-    h += `<div class="note">${esc(cur.note)}</div>`;
+    h += `<div class="note">${linked(cur.note)}</div>`;
     (cur.cards || []).forEach((k) => (h += `<div class="card"><b>${esc(k.name)}</b>: ${esc(k.text)}</div>`));
     const wait = c.waitUntil && c.waitUntil > Date.now();
     if (cur.options) {
