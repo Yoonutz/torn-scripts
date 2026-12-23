@@ -325,6 +325,7 @@ const DEV = [
   { act: "hint", label: "Open the next hint (free)" },
   { act: "solve", label: "Solve this step" },
   { act: "solveall", label: "Solve the full case" },
+  { act: "balance", label: "Add 6 Xanax to my hint balance (free)" },
   { act: "unlock", label: "Unlock all closed cases" },
   { act: "reset", label: "Reset my progress in this case" },
 ];
@@ -339,6 +340,10 @@ export async function dev(env, me, body, now) {
     if (act === "adddev") ids.push(id);
     await setMeta(env, "devs", JSON.stringify(ids));
     return { ok: true, done: act === "adddev" ? "Tester [" + id + "] added." : "Tester [" + id + "] removed." };
+  }
+  if (act === "balance") {
+    await env.DB.prepare("INSERT INTO balance (player, xanax) VALUES (?, 6) ON CONFLICT(player) DO UPDATE SET xanax = xanax + 6").bind(me.id).run();
+    return { ok: true, done: "Hint balance: " + (await balanceOf(env, me.id)) + "x Xanax." };
   }
   if (act === "unlock") {
     const list = await past(env, me, now);
