@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.6
+// @version      1.0.7
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the winner board.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -113,7 +113,11 @@
 #tmh.pg{background:none;border:0;border-radius:0;color:inherit;font:inherit}
 #tmh.pg .b{padding:0}
 #tmh.pg .cont{margin-bottom:0}
-#tmh.pg .tmh-msg{margin:0 0 10px}
+#tmh.pg .b>*{margin:10px 0 0!important}
+#tmh.pg .b>*:first-child{margin-top:0!important}
+#tmh.pg .cont>*{margin:0}
+#tmh.pg .cont>*+*{margin-top:6px}
+#tmh.pg .tmh-msg .msg p{margin:0}
 #tmh.pg button.torn-btn{margin:0}
 #tmh .off{opacity:.45}
 .tmh-devsw{float:right;cursor:pointer;font-size:12px;line-height:24px;color:#9a9a9a}
@@ -171,17 +175,26 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
 <div class="row" style="margin-top:6px"><input id="tmh-owner" maxlength="16" placeholder="Limited key" autocomplete="off"><button class="go" data-act="owner">Save</button></div></div>`;
   }
 
+  // All 3 hint stages, one line each: open (with the hint), next to pay, or locked.
+  const STAGES = [
+    ['Nudge', 'a small push to the right idea'],
+    ['Page', 'the Torn page where the answer is'],
+    ['Answer', 'the answer itself'],
+  ];
   function hintsBox(c) {
-    let h = '';
-    (c.hints || []).forEach((x) => (h += `<div class="hint"><b>Hint ${x.tier}:</b> ${esc(x.text)}</div>`));
-    if (c.nextHint) {
-      const n = c.nextHint;
-      const kind = ['a nudge', 'the page', 'the answer'][n.tier - 1];
-      h += `<div class="mut" style="margin-top:4px">Hint ${n.tier} (${kind}): send <b>${money(n.price)}</b> to
-<a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a> with the text <b>minigame hint</b>.
-It opens here approximately 5 minutes after the payment. If the amount or the text is incorrect, no hint opens and there is no refund.</div>`;
-    } else h += `<div class="mut">You have all 3 hints for this step.</div>`;
-    return `<div class="sec"><div class="lab">Hints</div>${h}</div>`;
+    const prices = (S && S.prices) || [250000, 500000, 1000000];
+    const got = {};
+    (c.hints || []).forEach((x) => (got[x.tier] = x.text));
+    const next = c.nextHint ? c.nextHint.tier : 0;
+    const rows = STAGES.map(([name, what], i) => {
+      const t = i + 1;
+      const head = `<b>Hint ${t} · ${name} · ${money(prices[i])}:</b> ${what}.`;
+      if (t in got) return `<li>✓ ${head} → <i>${esc(got[t])}</i></li>`;
+      if (t === next)
+        return `<li>🔒 ${head} → send <b>${money(prices[i])}</b> to <a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a> with the text <b>minigame hint</b></li>`;
+      return `<li class="off">🔒 ${head} → opens after Hint ${t - 1}</li>`;
+    }).join('');
+    return `<div class="sec"><div class="lab">Hints</div><ul class="chs">${rows}</ul><div class="mut" style="margin-top:4px">A hint opens here approximately 5 minutes after the payment. Hints open in sequence. If the amount or the text is incorrect, no hint opens and there is no refund.</div></div>`;
   }
 
   function boardBox(c) {
@@ -268,14 +281,10 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
     }
     const cur = c.current;
     h += chaptersBox(c);
-    if (c.intro) {
-      let t = esc(c.intro);
-      const end = 'before the case closes.';
-      if (c.status === 'open' && t.endsWith(end))
-        t = t.slice(0, -end.length) + `before the case closes in <b class="tmh-cd" data-t="${c.closes}">${clock(c.closes)}</b> (${day(c.closes)}).`;
-      h += `<div class="sec story">${t}</div>`;
-    }
-    if (c.story) h += `<div class="sec story">${esc(c.story)}</div>`;
+    // The story: one paragraph, then "Time left:" on its own line.
+    const story = [c.intro, c.story].filter(Boolean).map(esc).join(' ');
+    const time = c.status === 'open' ? `<b>Time left:</b> <b class="tmh-cd" data-t="${c.closes}">${clock(c.closes)}</b> (${day(c.closes)})` : '';
+    if (story || time) h += `<div class="sec story">${story}${story && time ? '<br>' : ''}${time}</div>`;
     h += `<div class="sec"><div class="lab">Chapter ${cur.chapter}: ${esc(cur.title)} · Step ${esc(cur.label)}</div>`;
     if (cur.locked) return h + `<div class="note">This chapter opens ${day(cur.opensAt)}. In ${left(cur.opensAt)}.</div></div>` + boardBox(c);
     h += `<div class="note">${esc(cur.note)}</div>`;

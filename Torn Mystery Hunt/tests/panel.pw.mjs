@@ -58,7 +58,8 @@ async function run(width, state, name, flow) {
 
 await run(1280, base, 'step', async (page) => {
   const txt = await page.textContent('#tmh');
-  check(txt.includes('Hint 1: A lens is part of a camera.'), 'bought hint text missing');
+  check(txt.includes('A lens is part of a camera.') && txt.includes('Hint 3 · Answer · $1m'), 'hint lines missing');
+  check(txt.includes('Time left:'), 'Time left line missing');
   check(txt.includes('send $500k'), 'next hint price missing');
   check(txt.includes('Remove key'), 'Remove key link missing');
   check(txt.includes('send $2m to KamiRen with the text minigame case 1'), 'unlock text missing');
