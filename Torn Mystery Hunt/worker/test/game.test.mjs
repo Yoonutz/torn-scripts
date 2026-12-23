@@ -1,0 +1,77 @@
+// Game rules without Cloudflare. Run: node --test "Torn Mystery Hunt/worker/test"
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { normalize, isCorrect, parseCash, isHintText, flatSteps, caseClock, rateGate, nextHint, fill, PRICES, DAY } from "../src/game.mjs";
+
+const CASE = {
+  title: "The Potato Camera",
+  chapters: [
+    { title: "The Shelf", steps: [{ note: "a", answers: ["Super Store"], hints: ["h1", "h2", "Super Store"] }, { note: "b", answers: ["Personal Computer"], hints: ["x", "y", "z"] }] },
+    { title: "The Tool", steps: [{ note: "c", answers: ["130"], hints: ["x", "y", "z"] }] },
+  ],
+};
+
+test("normalize ignores case, spaces, $, commas and quotes", () => {
+  assert.equal(normalize("  $1,350 "), "1350");
+  assert.equal(normalize("Super   STORE"), "super store");
+  assert.equal(normalize("Big Al's"), "big als");
+});
+
+test("isCorrect accepts any listed answer", () => {
+  const step = { answers: ["Spy Camera", "spycamera"] };
+  assert.ok(isCorrect(step, "spy camera"));
+  assert.ok(isCorrect(step, "SpyCamera"));
+  assert.ok(!isCorrect(step, "camera"));
+});
+
+test("parseCash reads Torn's money event", () => {
+  const e = 'You were sent $250,000 from <a href="https://www.torn.com/profiles.php?XID=123">Alex</a> with the message: Minigame Hint ';
+  assert.deepEqual(parseCash(e), { amount: 250000, from: 123, name: "Alex", message: "Minigame Hint" });
+  assert.equal(parseCash('You were sent $5 from <a href="https://www.torn.com/profiles.php?XID=9">B</a>.').message, "");
+  assert.equal(parseCash("You finished 71st in the Docks race."), null);
+});
+
+test("isHintText needs the words minigame hint", () => {
+  assert.ok(isHintText("minigame hint"));
+  assert.ok(isHintText(" MiniGame  Hint. "));
+  assert.ok(!isHintText("hint"));
+  assert.ok(!isHintText(""));
+});
+
+test("flatSteps numbers steps 1A 1B 2A", () => {
+  assert.deepEqual(flatSteps(CASE).map((s) => s.label), ["1A", "1B", "2A"]);
+  assert.equal(flatSteps(CASE)[2].chapter, 1);
+});
+
+test("caseClock opens one chapter each day and closes on day 7", () => {
+  const start = 1000000;
+  assert.equal(caseClock(start, start - 1).status, "soon");
+  assert.equal(caseClock(start, start).open, 1);
+  assert.equal(caseClock(start, start + DAY + 5).open, 2);
+  assert.equal(caseClock(start, start + 9 * DAY).open, 5);
+  assert.equal(caseClock(start, start + 6 * DAY - 1).status, "open");
+  assert.equal(caseClock(start, start + 6 * DAY).status, "closed");
+});
+
+test("rateGate: more than 5 answers in a minute -> 1 minute wait", () => {
+  const now = 100000;
+  const five = [now - 50000, now - 40000, now - 30000, now - 20000, now - 10000];
+  assert.deepEqual(rateGate(five.slice(0, 4), 0, now), { ok: true, waitUntil: 0 });
+  assert.deepEqual(rateGate(five, 0, now), { ok: false, waitUntil: now + 60000 });
+  assert.deepEqual(rateGate(five, now + 5000, now), { ok: false, waitUntil: now + 5000 });
+  assert.ok(rateGate([now - 70000, now - 65000, now - 62000, now - 61000, now - 60001], 0, now).ok);
+});
+
+test("nextHint follows 1, 2, 3 and the amount must match", () => {
+  assert.deepEqual(nextHint([], 250000), { tier: 1, ok: true });
+  assert.deepEqual(nextHint([1], 500000), { tier: 2, ok: true });
+  assert.equal(nextHint([1], 250000).ok, false);
+  assert.equal(nextHint([1, 2, 3], 1000000).ok, false);
+  assert.deepEqual(PRICES, [250000, 500000, 1000000]);
+});
+
+test("fill puts the player's data in the text, with fallbacks", () => {
+  const slots = { name: "Alex", property: "Private Island", faction: "", job: "Oil Rig" };
+  assert.equal(fill("{name}, your {property}. Your {faction} near {job}.", slots), "Alex, your Private Island. Your neighbors near Oil Rig.");
+  assert.equal(fill("{property}", {}), "home");
+});

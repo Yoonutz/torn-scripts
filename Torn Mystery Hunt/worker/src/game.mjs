@@ -1,0 +1,74 @@
+// Pure game rules for Torn Mystery Hunt: answers, case clock, rate limit, hint payments, story slots.
+export const DAY = 86400000;
+export const CHAPTERS_OPEN_DAYS = 5;
+export const CASE_DAYS = 6; // closes 6 days after the start, on day 7 at the same hour
+export const PRICES = [250000, 500000, 1000000];
+export const HINT_TEXT = "minigame hint";
+export const RATE_MAX = 5;
+export const RATE_WINDOW = 60000;
+export const RATE_WAIT = 60000;
+
+export function normalize(s) {
+  return String(s == null ? "" : s)
+    .toLowerCase()
+    .replace(/[$,'"’`.]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function isCorrect(step, answer) {
+  const a = normalize(answer);
+  if (!a) return false;
+  const squash = (x) => x.replace(/ /g, "");
+  return (step.answers || []).some((x) => {
+    const n = normalize(x);
+    return n === a || squash(n) === squash(a);
+  });
+}
+
+// "You were sent $250,000 from <a href="...XID=123">Alex</a> with the message: minigame hint"
+const CASH = /^You were sent \$([\d,]+) from <a [^>]*XID=(\d+)[^>]*>([^<]*)<\/a>(?: with the message: ([\s\S]*))?/;
+export function parseCash(html) {
+  const m = CASH.exec(String(html || ""));
+  if (!m) return null;
+  return { amount: Number(m[1].replace(/,/g, "")), from: Number(m[2]), name: m[3], message: (m[4] || "").trim() };
+}
+
+export function isHintText(message) {
+  return normalize(message).replace(/[^a-z ]/g, "").trim() === HINT_TEXT;
+}
+
+export function flatSteps(data) {
+  const out = [];
+  (data.chapters || []).forEach((ch, c) =>
+    (ch.steps || []).forEach((step, s) => out.push({ chapter: c, index: out.length, label: c + 1 + String.fromCharCode(65 + s), step, title: ch.title })),
+  );
+  return out;
+}
+
+export function caseClock(start, now) {
+  if (now < start) return { status: "soon", open: 0, closes: start + CASE_DAYS * DAY, nextOpen: start };
+  const open = Math.min(CHAPTERS_OPEN_DAYS, Math.floor((now - start) / DAY) + 1);
+  const closes = start + CASE_DAYS * DAY;
+  const nextOpen = open < CHAPTERS_OPEN_DAYS ? start + open * DAY : 0;
+  return { status: now < closes ? "open" : "closed", open, closes, nextOpen };
+}
+
+// times: the player's answer times (ms). More than RATE_MAX in RATE_WINDOW -> wait RATE_WAIT.
+export function rateGate(times, waitUntil, now) {
+  if (waitUntil && now < waitUntil) return { ok: false, waitUntil };
+  const recent = times.filter((t) => now - t < RATE_WINDOW).length;
+  if (recent >= RATE_MAX) return { ok: false, waitUntil: now + RATE_WAIT };
+  return { ok: true, waitUntil: 0 };
+}
+
+export function nextHint(bought, amount) {
+  const tier = bought.length + 1;
+  if (tier > PRICES.length) return { tier: 0, ok: false };
+  return { tier, ok: amount === PRICES[tier - 1] };
+}
+
+const FALLBACK = { name: "detective", property: "home", faction: "neighbors", job: "the city center" };
+export function fill(text, slots) {
+  return String(text || "").replace(/\{(name|property|faction|job)\}/g, (_, k) => (slots && slots[k]) || FALLBACK[k]);
+}

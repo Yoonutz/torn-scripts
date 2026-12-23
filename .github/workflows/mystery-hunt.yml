@@ -1,0 +1,25 @@
+name: mystery-hunt
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Torn Mystery Hunt/worker/**"
+      - ".github/workflows/mystery-hunt.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test "Torn Mystery Hunt/worker/test/game.test.mjs" "Torn Mystery Hunt/worker/test/worker.test.mjs"
+      - uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: 3e099d3dab808ce99a0626101a60c610
+          workingDirectory: "Torn Mystery Hunt/worker"
+          command: deploy

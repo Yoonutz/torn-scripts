@@ -1,0 +1,73 @@
+// Panel render test with a fake server. Run: node "Torn Mystery Hunt/tests/panel.pw.mjs" [--shots]
+// Checks: no horizontal scroll at 1280 and 390 px, answer flow, hint text, reveal cards.
+import { readFileSync, mkdirSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const here = dirname(fileURLToPath(import.meta.url));
+const SCRIPT = readFileSync(resolve(here, '../torn-mystery-hunt.user.js'), 'utf8');
+const shots = process.argv.includes('--shots');
+const now = Date.now();
+const base = {
+  player: { id: 123, name: 'Alex' }, owner: false, ownerReady: true, prices: [250000, 500000, 1000000], next: null,
+  case: { id: 'c001', title: 'The Potato Camera', status: 'open', start: now - 3600e3, closes: now + 5 * 86400e3, nextOpen: now + 20 * 3600e3, total: 10, step: 2, waitUntil: 0,
+    board: [{ id: 1, name: 'Sherlock', at: now - 600e3, hints: 0 }, { id: 2, name: 'Watson', at: now - 300e3, hints: 2 }],
+    story: 'Correct. But the thief gave the computer back the next day.',
+    current: { label: '2A', chapter: 2, title: 'The Tool', locked: false, opensAt: now - 1, note: 'Your Night Owls saw a small lens near the door. Which item from the Super Store has a lens?' },
+    hints: [{ tier: 1, text: 'A lens is part of a camera.' }], nextHint: { tier: 2, price: 500000 } } };
+const reveal = JSON.parse(JSON.stringify(base));
+Object.assign(reveal.case.current, { label: '5A', chapter: 5, title: 'The Reveal', note: 'Three suspects. Pick the one that matches all clues: the camera, the potato and the mask.', options: ['Vex', 'Mira', 'Dax'],
+  cards: [{ name: 'Vex', text: 'Films all things. Says his photos look like potatoes. Buys masks at the Pharmacy.' }, { name: 'Mira', text: 'Grows potatoes. Hates cameras. Shops at the Super Store.' }, { name: 'Dax', text: 'Sells cameras. Never wears a mask.' }] });
+reveal.case.step = 8; reveal.case.hints = []; reveal.case.nextHint = { tier: 1, price: 250000 };
+
+const fails = [];
+const check = (ok, msg) => { if (!ok) fails.push(msg); };
+
+async function run(width, state, name, flow) {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: shots ? 2 : 1 });
+  await page.exposeFunction('__srv', (method, url, data) => {
+    if (url.endsWith('/answer')) return JSON.stringify(JSON.parse(data).answer.toLowerCase() === 'spy camera' ? { correct: true, line: 'x' } : { correct: false });
+    return JSON.stringify(state);
+  });
+  await page.setContent('<html><head></head><body style="margin:0;background:#191919;height:900px"><div style="color:#888;padding:20px;font:14px Arial">Torn page</div></body></html>');
+  await page.evaluate(() => {
+    window.__gm = { 'tmh.key': 'aaaaaaaaaaaaaaaa' };
+    window.GM_getValue = (k, d) => (k in __gm ? __gm[k] : d);
+    window.GM_setValue = (k, v) => { __gm[k] = v; };
+    window.GM_xmlhttpRequest = (o) => window.__srv(o.method, o.url, o.data || null).then((t) => o.onload({ status: 200, responseText: t }));
+  });
+  await page.addScriptTag({ content: SCRIPT });
+  await page.click('#tmh-btn');
+  await page.waitForSelector('#tmh .note');
+  const sizes = await page.evaluate(() => [...document.querySelectorAll('#tmh, #tmh *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible').map((e) => e.className || e.tagName));
+  check(sizes.length === 0, `${name}@${width}: horizontal overflow in ${sizes.join(',')}`);
+  const box = await page.evaluate(() => { const r = document.getElementById('tmh').getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
+  check(box.l >= 0 && box.r <= box.w, `${name}@${width}: panel outside the screen ${JSON.stringify(box)}`);
+  if (flow) await flow(page);
+  if (shots) {
+    mkdirSync(resolve(here, 'shots'), { recursive: true });
+    await page.locator('#tmh').screenshot({ path: resolve(here, `shots/${name}-${width}.png`) });
+  }
+  await browser.close();
+}
+
+await run(1280, base, 'step', async (page) => {
+  const txt = await page.textContent('#tmh');
+  check(txt.includes('Hint 1: A lens is part of a camera.'), 'bought hint text missing');
+  check(txt.includes('send $500k'), 'next hint price missing');
+  check(txt.includes('minigame hint'), 'hint text missing');
+  await page.fill('#tmh-ans', 'RS232 Cable');
+  await page.click('#tmh [data-act=answer]');
+  await page.waitForFunction(() => document.getElementById('tmh').textContent.includes('Not correct'));
+});
+await run(390, base, 'step');
+await run(1280, reveal, 'reveal', async (page) => {
+  check((await page.locator('#tmh .card').count()) === 3, 'suspect cards missing');
+  check((await page.locator('#tmh button.opt').count()) === 3, 'suspect buttons missing');
+});
+await run(390, reveal, 'reveal');
+if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }
+console.log('panel: OK');

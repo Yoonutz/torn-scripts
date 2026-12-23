@@ -1,0 +1,333 @@
+// ==UserScript==
+// @name         Torn Mystery Hunt
+// @namespace    kamiren.torn-mystery-hunt
+// @version      1.0.0
+// @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the winner board.
+// @author       KamiRen [2805199]
+// @license      MIT
+// @match        https://www.torn.com/*
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_xmlhttpRequest
+// @connect      mystery-hunt.yoonutz.workers.dev
+// @run-at       document-idle
+// ==/UserScript==
+
+(function () {
+  'use strict';
+
+  const API = 'https://mystery-hunt.yoonutz.workers.dev';
+  const OWNER = 2805199;
+  const KEY = 'tmh.key';
+  const REFRESH = 30000;
+  let S = null; // last /state
+  let err = '';
+  let open = false;
+  let busy = false;
+  let timer = 0;
+  let tick = 0;
+  let flash = '';
+
+  const store = {
+    get(k, d) {
+      try {
+        if (typeof GM_getValue === 'function') return GM_getValue(k, d);
+      } catch (e) {}
+      return d;
+    },
+    set(k, v) {
+      try {
+        if (typeof GM_setValue === 'function') GM_setValue(k, v);
+      } catch (e) {}
+    },
+  };
+
+  function http(method, path, body) {
+    const url = API + path;
+    const headers = { Authorization: 'ApiKey ' + store.get(KEY, ''), 'Content-Type': 'application/json' };
+    const data = body ? JSON.stringify(body) : undefined;
+    const done = (status, text) => {
+      let j = {};
+      try {
+        j = JSON.parse(text);
+      } catch (e) {}
+      if (status >= 400 && !j.error) j.error = 'Server error ' + status;
+      return j;
+    };
+    if (typeof GM_xmlhttpRequest === 'function') {
+      return new Promise((resolve) =>
+        GM_xmlhttpRequest({
+          method,
+          url,
+          headers,
+          data,
+          timeout: 20000,
+          onload: (r) => resolve(done(r.status, r.responseText || '')),
+          onerror: () => resolve({ error: 'Network error' }),
+          ontimeout: () => resolve({ error: 'Timeout' }),
+        }),
+      );
+    }
+    const pda = method === 'POST' ? window.PDA_httpPost : window.PDA_httpGet;
+    if (typeof pda === 'function') {
+      const args = method === 'POST' ? [url, headers, data] : [url, headers];
+      return Promise.resolve(pda.apply(window, args)).then((r) => done((r && (r.status || r.statusCode)) || 200, (r && (r.responseText || r.body || r.text)) || ''));
+    }
+    return fetch(url, { method, headers, body: data, cache: 'no-cache' })
+      .then(async (r) => done(r.status, await r.text()))
+      .catch(() => ({ error: 'Network error' }));
+  }
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const money = (n) => (n >= 1e6 ? '$' + n / 1e6 + 'm' : '$' + n / 1e3 + 'k');
+  const two = (n) => String(n).padStart(2, '0');
+  function when(ms) {
+    const d = new Date(ms);
+    return two(d.getHours()) + ':' + two(d.getMinutes()) + ' your time (' + two(d.getUTCHours()) + ':' + two(d.getUTCMinutes()) + ' TCT)';
+  }
+  function day(ms) {
+    return new Date(ms).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }) + ', ' + when(ms);
+  }
+  function left(ms) {
+    const s = Math.max(0, Math.round((ms - Date.now()) / 1000));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return h ? h + 'h ' + m + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's';
+  }
+
+  const CSS = `
+#tmh-btn{position:fixed;left:10px;bottom:70px;z-index:99998;width:38px;height:38px;border-radius:50%;border:1px solid #555;background:#333;color:#fff;font-size:19px;line-height:36px;text-align:center;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.4);padding:0}
+#tmh{position:fixed;left:8px;bottom:116px;z-index:99999;width:340px;max-width:calc(100vw - 16px);max-height:70vh;overflow-y:auto;overflow-x:hidden;box-sizing:border-box;background:#2b2b2b;color:#ddd;border:1px solid #444;border-radius:6px;font:13px/1.45 Arial,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.5);overflow-wrap:anywhere}
+#tmh *{box-sizing:border-box}
+#tmh .h{display:flex;align-items:center;gap:6px;padding:8px 10px;background:#222;border-bottom:1px solid #444;font-weight:bold;color:#fff}
+#tmh .h span{flex:1;min-width:0}
+#tmh .x{background:none;border:0;color:#aaa;font-size:16px;cursor:pointer;padding:0 2px}
+#tmh .b{padding:10px}
+#tmh .sec{margin:0 0 10px}
+#tmh .lab{color:#9a9a9a;font-size:11px;text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px}
+#tmh .note{background:#333;border-left:3px solid #c9a227;padding:7px 9px;border-radius:3px;color:#eee}
+#tmh .story{color:#bbb;font-style:italic}
+#tmh .row{display:flex;gap:6px;flex-wrap:wrap}
+#tmh input{flex:1 1 150px;min-width:0;background:#1e1e1e;border:1px solid #555;color:#fff;padding:6px 7px;border-radius:3px;font:inherit}
+#tmh button.go{background:#4b6f2a;border:1px solid #5f8a36;color:#fff;padding:6px 12px;border-radius:3px;cursor:pointer;font:inherit;font-weight:bold}
+#tmh button.go:disabled{opacity:.5;cursor:default}
+#tmh button.opt{background:#3a3a3a;border:1px solid #555;color:#eee;padding:6px 10px;border-radius:3px;cursor:pointer;font:inherit}
+#tmh .card{background:#333;border:1px solid #444;border-radius:3px;padding:6px 8px;margin:4px 0}
+#tmh .ok{color:#8fc45a}#tmh .bad{color:#e07b6b}#tmh .mut{color:#9a9a9a;font-size:12px}
+#tmh a{color:#7fb0e6}
+#tmh .hint{background:#30302a;border:1px solid #4a4632;border-radius:3px;padding:6px 8px;margin:4px 0}
+#tmh ol{margin:4px 0 0 18px;padding:0}
+#tmh .bar{height:5px;background:#444;border-radius:3px;overflow:hidden;margin-top:4px}
+#tmh .bar i{display:block;height:100%;background:#c9a227}
+`;
+
+  function css() {
+    if (document.getElementById('tmh-css')) return;
+    const s = document.createElement('style');
+    s.id = 'tmh-css';
+    s.textContent = CSS;
+    document.head.appendChild(s);
+  }
+
+  function keyBox(msg) {
+    return `<div class="sec"><div class="lab">Your Torn API key</div>
+<div class="mut">The game reads your name, property, faction and job, so the story is about you. A <b>Public</b> key is sufficient.
+<a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noopener">Make a Public key here</a>.</div>
+<div class="row" style="margin-top:6px"><input id="tmh-key" maxlength="16" placeholder="16 letters and digits" autocomplete="off"><button class="go" data-act="key">Save</button></div>
+${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}
+<div class="mut" style="margin-top:6px">The key stays in your userscript manager. The game server uses it only to read your own profile and does not keep it.</div></div>`;
+  }
+
+  function ownerBox() {
+    return `<div class="sec"><div class="lab">Owner setup (only you see this)</div>
+<div class="mut">Hints open when the game reads your cash events. Put a <b>Limited</b> key here one time.
+<a href="https://www.torn.com/preferences.php#tab=api" target="_blank" rel="noopener">Make a Limited key</a>.</div>
+<div class="row" style="margin-top:6px"><input id="tmh-owner" maxlength="16" placeholder="Limited key" autocomplete="off"><button class="go" data-act="owner">Save</button></div></div>`;
+  }
+
+  function hintsBox(c) {
+    let h = '';
+    (c.hints || []).forEach((x) => (h += `<div class="hint"><b>Hint ${x.tier}:</b> ${esc(x.text)}</div>`));
+    if (c.nextHint) {
+      const n = c.nextHint;
+      const kind = ['a nudge', 'the page', 'the answer'][n.tier - 1];
+      h += `<div class="mut" style="margin-top:4px">Hint ${n.tier} (${kind}): send <b>${money(n.price)}</b> to
+<a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a> with the text <b>minigame hint</b>.
+It opens here approximately 5 minutes after the payment. If the amount or the text is incorrect, no hint opens and there is no refund.</div>`;
+    } else h += `<div class="mut">You have all 3 hints for this step.</div>`;
+    return `<div class="sec"><div class="lab">Hints</div>${h}</div>`;
+  }
+
+  function boardBox(c) {
+    const b = c.board || [];
+    if (!b.length) return `<div class="sec"><div class="lab">Winner board</div><div class="mut">Nobody found the thief yet.</div></div>`;
+    const medal = ['🥇', '🥈', '🥉'];
+    const rows = b
+      .slice(0, 10)
+      .map((x, i) => `<li>${medal[i] || ''} <a href="https://www.torn.com/profiles.php?XID=${x.id}" target="_blank" rel="noopener">${esc(x.name || x.id)}</a> <span class="mut">${when(x.at)}, ${x.hints} hint${x.hints === 1 ? '' : 's'}</span></li>`)
+      .join('');
+    return `<div class="sec"><div class="lab">Winner board</div><ol>${rows}</ol></div>`;
+  }
+
+  function caseBox(c) {
+    let h = `<div class="sec"><div class="lab">Case</div><b>${esc(c.title)}</b><div class="bar"><i style="width:${Math.round((100 * c.step) / c.total)}%"></i></div>
+<div class="mut">Step ${c.step} of ${c.total} done. The case closes ${day(c.closes)}.</div></div>`;
+    if (c.status === 'closed') {
+      h += `<div class="sec"><div class="lab">Case closed: the solution</div><ol>${c.solution.map((s) => `<li>${esc(s.label)}: <b>${esc(s.answer)}</b></li>`).join('')}</ol></div>`;
+      return h + boardBox(c);
+    }
+    if (c.doneAt) {
+      h += `<div class="sec"><div class="note">${esc(c.outro || 'Case closed.')}</div><div class="ok" style="margin-top:6px">You found the thief${c.place ? ': place ' + c.place : ''}.</div></div>`;
+      return h + boardBox(c);
+    }
+    const cur = c.current;
+    if (c.intro) h += `<div class="sec story">${esc(c.intro)}</div>`;
+    if (c.story) h += `<div class="sec story">${esc(c.story)}</div>`;
+    h += `<div class="sec"><div class="lab">Chapter ${cur.chapter}: ${esc(cur.title)} · Step ${esc(cur.label)}</div>`;
+    if (cur.locked) return h + `<div class="note">This chapter opens ${day(cur.opensAt)}. In ${left(cur.opensAt)}.</div></div>` + boardBox(c);
+    h += `<div class="note">${esc(cur.note)}</div>`;
+    (cur.cards || []).forEach((k) => (h += `<div class="card"><b>${esc(k.name)}</b>: ${esc(k.text)}</div>`));
+    const wait = c.waitUntil && c.waitUntil > Date.now();
+    if (cur.options) {
+      h += `<div class="row" style="margin-top:6px">${cur.options.map((o) => `<button class="opt" data-act="pick" data-v="${esc(o)}"${wait || busy ? ' disabled' : ''}>${esc(o)}</button>`).join('')}</div>`;
+    } else {
+      h += `<div class="row" style="margin-top:6px"><input id="tmh-ans" placeholder="Your answer" autocomplete="off"${wait ? ' disabled' : ''}><button class="go" data-act="answer"${wait || busy ? ' disabled' : ''}>Send</button></div>`;
+    }
+    if (wait) h += `<div class="bad" style="margin-top:4px">More than 5 answers in 1 minute. Wait ${left(c.waitUntil)}.</div>`;
+    if (flash) h += `<div style="margin-top:4px">${flash}</div>`;
+    h += `</div>`;
+    return h + hintsBox(c) + boardBox(c);
+  }
+
+  function render() {
+    let p = document.getElementById('tmh');
+    if (!open) {
+      if (p) p.remove();
+      return;
+    }
+    if (!p) {
+      p = document.createElement('div');
+      p.id = 'tmh';
+      p.addEventListener('click', onClick);
+      p.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target.id === 'tmh-ans') act('answer');
+      });
+      document.body.appendChild(p);
+    }
+    const typed = document.getElementById('tmh-ans');
+    const keep = typed ? typed.value : '';
+    let b = '';
+    if (!store.get(KEY, '')) b = keyBox(err);
+    else if (!S) b = err ? `<div class="bad">${esc(err)}</div><div class="sec mut" style="margin-top:6px"><a href="#" data-act="newkey">Change key</a></div>` : '<div class="mut">Loading the case...</div>';
+    else {
+      if (S.owner && !S.ownerReady) b += ownerBox();
+      if (S.case) b += caseBox(S.case);
+      else b += `<div class="sec"><div class="lab">No case is open</div><div class="mut">${S.next ? 'Next case: <b>' + esc(S.next.title) + '</b>, ' + day(S.next.start) + '. In ' + left(S.next.start) + '.' : 'The next case is not ready yet.'}</div></div>`;
+      if (S.case && S.case.status === 'closed' && S.next) b += `<div class="sec mut">Next case: <b>${esc(S.next.title)}</b>, ${day(S.next.start)}.</div>`;
+      if (err) b += `<div class="bad">${esc(err)}</div>`;
+      b += `<div class="mut">Key saved. <a href="#" data-act="newkey">Change key</a></div>`;
+    }
+    p.innerHTML = `<div class="h">🔍 <span>Mystery Hunt${S && S.player ? ' · ' + esc(S.player.name) : ''}</span><button class="x" data-act="close" title="Close">✕</button></div><div class="b">${b}</div>`;
+    const t = document.getElementById('tmh-ans');
+    if (t && keep) t.value = keep;
+  }
+
+  async function refresh() {
+    if (!store.get(KEY, '')) return render();
+    const r = await http('GET', '/state');
+    if (r.error) {
+      err = r.error;
+      if (/does not accept|Put your Torn API key/.test(r.error)) S = null;
+    } else {
+      S = r;
+      err = '';
+    }
+    render();
+  }
+
+  async function act(what, val) {
+    if (busy) return;
+    if (what === 'close') return toggle(false);
+    if (what === 'newkey') {
+      store.set(KEY, '');
+      S = null;
+      err = '';
+      return render();
+    }
+    if (what === 'key') {
+      const v = (document.getElementById('tmh-key').value || '').trim();
+      if (!/^[A-Za-z0-9]{16}$/.test(v)) {
+        err = 'A Torn key has 16 letters and digits.';
+        return render();
+      }
+      store.set(KEY, v);
+      err = '';
+      return refresh();
+    }
+    busy = true;
+    try {
+      if (what === 'owner') {
+        const v = (document.getElementById('tmh-owner').value || '').trim();
+        const r = await http('POST', '/owner', { key: v });
+        err = r.error || '';
+      } else if (what === 'answer' || what === 'pick') {
+        const v = what === 'pick' ? val : (document.getElementById('tmh-ans').value || '').trim();
+        if (!v) return;
+        const r = await http('POST', '/answer', { answer: v });
+        if (r.error) flash = `<span class="bad">${esc(r.error)}</span>`;
+        else if (r.wait) flash = '';
+        else if (r.correct) {
+          flash = `<span class="ok">Correct.</span>`;
+          const a = document.getElementById('tmh-ans');
+          if (a) a.value = '';
+        } else flash = `<span class="bad">Not correct: "${esc(v)}".</span>`;
+      }
+    } finally {
+      busy = false;
+    }
+    await refresh();
+  }
+
+  function onClick(e) {
+    const t = e.target.closest('[data-act]');
+    if (!t) return;
+    e.preventDefault();
+    act(t.getAttribute('data-act'), t.getAttribute('data-v'));
+  }
+
+  function schedule() {
+    clearInterval(timer);
+    clearInterval(tick);
+    if (!open || document.hidden) return;
+    timer = setInterval(refresh, REFRESH);
+    tick = setInterval(() => {
+      if (S && S.case && ((S.case.waitUntil && S.case.waitUntil > Date.now() - 1000) || (S.case.current && S.case.current.locked))) render();
+    }, 1000);
+  }
+
+  function toggle(on) {
+    open = on;
+    flash = '';
+    render();
+    schedule();
+    if (open) refresh();
+  }
+
+  function init() {
+    css();
+    if (document.getElementById('tmh-btn')) return;
+    const b = document.createElement('button');
+    b.id = 'tmh-btn';
+    b.type = 'button';
+    b.title = 'Mystery Hunt';
+    b.textContent = '🔍';
+    b.addEventListener('click', () => toggle(!open));
+    document.body.appendChild(b);
+    document.addEventListener('visibilitychange', () => {
+      schedule();
+      if (open && !document.hidden) refresh();
+    });
+  }
+
+  init();
+})();

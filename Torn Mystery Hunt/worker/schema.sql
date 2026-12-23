@@ -1,0 +1,10 @@
+-- Torn Mystery Hunt D1 schema. Safe to run again.
+CREATE TABLE IF NOT EXISTS cases (id TEXT PRIMARY KEY, start INTEGER NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS players (id INTEGER PRIMARY KEY, name TEXT, slots TEXT, key_hash TEXT, checked INTEGER);
+CREATE INDEX IF NOT EXISTS players_key ON players (key_hash);
+CREATE TABLE IF NOT EXISTS progress (case_id TEXT, player INTEGER, step INTEGER NOT NULL DEFAULT 0, done_at INTEGER, wait_until INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (case_id, player));
+CREATE TABLE IF NOT EXISTS tries (player INTEGER, at INTEGER);
+CREATE INDEX IF NOT EXISTS tries_player ON tries (player, at);
+CREATE TABLE IF NOT EXISTS hints (case_id TEXT, player INTEGER, step INTEGER, tier INTEGER, at INTEGER, PRIMARY KEY (case_id, player, step, tier));
+CREATE TABLE IF NOT EXISTS payments (event_id TEXT PRIMARY KEY, player INTEGER, amount INTEGER, at INTEGER, result TEXT);
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
