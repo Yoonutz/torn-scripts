@@ -68,7 +68,7 @@ async function common(page, name) {
 
 { // PC, weekly case
   const { browser, page, urls } = await open(1280, base);
-  await page.waitForSelector('#tmh .tmh-ring');
+  await page.waitForSelector('#tmh .tmh-top');
   await page.waitForTimeout(200);
   check(urls[0].includes('/state ') && urls.some((u) => u.includes('/state?case=live')), 'first pick: ' + urls.join(' | '));
   const t = await page.textContent('#tmh');
@@ -110,7 +110,7 @@ async function common(page, name) {
 }
 { // Phone: the same layout as on PC
   const { browser, page } = await open(390, base);
-  await page.waitForSelector('#tmh .tmh-ring');
+  await page.waitForSelector('#tmh .tmh-top');
   const t = await page.textContent('#tmh');
   check((await page.locator('#tmh .tmh-hl').count()) === 4 && (await page.locator('#tmh .tmh-cl').count()) === 5 && t.includes('A lens is part of a camera.'), 'phone layout');
   await common(page, 'phone-step');
@@ -133,6 +133,12 @@ for (const w of [1280, 390]) {
   const t = await page.textContent('#tmh');
   check(urls.some((u) => u.includes('/state?case=demo')), 'resume demo');
   check(t.includes('Demo case') && t.includes('Free') && !t.includes('Leaderboard') && t.includes('mystery hunt minigame') && t.includes('Balance4 credits'), 'demo text @' + w);
+  await page.click('#tmh .tmh-pic');
+  check(await page.isVisible('#tmh .tmh-zoom img'), 'picture does not open larger @' + w);
+  await page.click('#tmh .tmh-zw img');
+  check(await page.isVisible('#tmh .tmh-zoom'), 'a click on the picture closes it @' + w);
+  await page.mouse.click(5, 5);
+  check(!(await page.$('#tmh .tmh-zoom')), 'a click outside does not close the picture @' + w);
   if (w === 1280) check(await page.evaluate(() => { const b = document.querySelector('#tmh [data-act="buy"]'); return b && !b.disabled && b.textContent === 'Open'; }), 'demo Open button');
   await common(page, 'demo-' + w);
   await browser.close();
@@ -141,7 +147,7 @@ const solved = clone(base);
 Object.assign(solved.case, { doneAt: now - 60e3, step: 10, current: null, chapters: [1, 2, 3, 4, 5].map((i) => ({ title: 'Title ' + i, steps: ['Sub ' + i + 'a', 'Sub ' + i + 'b'] })) });
 {
   const { browser, page } = await open(1280, solved);
-  await page.waitForSelector('#tmh .tmh-ring');
+  await page.waitForSelector('#tmh .tmh-top');
   const t = await page.textContent('#tmh');
   check(t.includes('Case solved') && !(await page.$('#tmh .tmh-hl')) && t.includes('Chapter 5: Title 5') && !t.includes('Current step'), 'solved');
   await browser.close();
@@ -169,7 +175,7 @@ devState.dev = [{ act: 'hint', label: 'Open the next hint (free)' }];
 }
 {
   const { browser, page } = await open(1280, base);
-  await page.waitForSelector('#tmh .tmh-ring');
+  await page.waitForSelector('#tmh .tmh-top');
   check(!(await page.$('#tmh-devsw')), 'dev switch shows for a normal player');
   await page.click('#tmh [data-act="delkey"]');
   check((await page.textContent('#tmh')).includes('Key removed.') && !!(await page.$('#tmh-key')), 'Remove key');

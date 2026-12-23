@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.26
+// @version      1.0.27
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.26';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.27';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -37,6 +37,7 @@
   const readOpen = {}; // solved steps whose story part is open
   let copyMsg = ''; // 'Copied.' after the Copy message button
   let caseMsg = ''; // the result of a past case purchase
+  let zoom = ''; // id of the case picture shown larger
   let picked = false; // true after the first /state: then the page asks for the case on screen
   let devMsg = ''; // id of a closed case the player replays (after a 3-credit purchase)
 
@@ -200,7 +201,10 @@
 #tmh .tmh-in,#tmh .tmh-story,#tmh .note{font-weight:normal}
 #tmh .tmh-in b{font-weight:bold}
 #tmh .tmh-top{display:flex;gap:14px;align-items:flex-start}
-#tmh .tmh-ring{flex:none}
+#tmh .tmh-pic{flex:none;width:120px;height:120px;border-radius:5px;background-size:cover;background-position:center;box-shadow:0 0 0 1px #000;cursor:zoom-in}
+#tmh .tmh-zoom{position:fixed;inset:0;z-index:999999;background:rgba(0,0,0,.75);display:grid;place-items:center;cursor:zoom-out}
+#tmh .tmh-zw{background:#222;padding:6px;border-radius:5px;box-shadow:0 0 0 1px #000,0 8px 30px rgba(0,0,0,.6);cursor:default}
+#tmh .tmh-zw img{display:block;width:min(384px,86vw);height:auto;border-radius:3px}
 #tmh .tmh-main{flex:1;min-width:0}
 #tmh .tmh-hr{border:0;border-top:1px solid rgba(128,128,128,.35);margin:8px 0}
 #tmh .tmh-old summary{cursor:pointer;color:#9a9a9a;margin-bottom:6px}
@@ -220,7 +224,7 @@
 #tmh .tmh-cl.cur{background:rgba(255,255,255,.05);cursor:default}
 #tmh .tmh-cl.off{cursor:default}
 #tmh .tmh-ci{width:32px;height:32px;border-radius:50%;background:#3a3a3a;display:grid;place-items:center;font-size:13px}
-#tmh .tmh-ci{position:relative;background-size:cover;background-position:center;box-shadow:0 0 0 1px #000}
+#tmh .tmh-ci{position:relative;cursor:zoom-in;background-size:cover;background-position:center;box-shadow:0 0 0 1px #000}
 #tmh .tmh-cl.off .tmh-ci{filter:grayscale(.6) brightness(.7)}
 #tmh .tmh-ci i{position:absolute;right:-3px;bottom:-3px;font-size:10px;font-style:normal}
 #tmh .tmh-cn b{color:#fff}
@@ -346,26 +350,21 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
   function caseItems() {
     const a = [];
     const short = (t) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-    if (S.demo) a.push({ id: 'demo', title: S.demo.title, sub: 'Demo · free hints', x: S.demo });
+    if (S.demo) a.push({ id: 'demo', title: S.demo.title, sub: 'Demo · free', x: S.demo });
     (S.past || []).forEach((p) => a.push({ id: p.id, no: p.no, title: p.title, sub: p.unlocked ? 'Past' : `Past · ${cr(S.unlockXanax || 3)}`, lock: !p.unlocked, x: p }));
     if (S.live) a.push({ id: '', title: S.live.title, sub: S.live.status === 'open' ? 'This week · closes ' + day(S.live.closes) : 'Closed', x: S.live });
     if (S.next) a.push({ id: null, pic: S.next.id, title: S.next.title, sub: 'Opens ' + short(S.next.start), lock: true, soon: S.next.start });
     return a;
   }
   const segs = (done, n, now) => Array.from({ length: n }, (_, i) => `<i class="${i < done ? 'd' : i === now ? 'n' : ''}"></i>`).join('');
-  function ring(c, sz) {
-    const r = sz / 2 - 8;
-    const m = sz / 2;
-    const n = c.total || 10;
-    let s = '';
-    for (let i = 0; i < n; i++) {
-      const a0 = ((i * 360) / n - 87) * (Math.PI / 180);
-      const a1 = (((i + 1) * 360) / n - 93) * (Math.PI / 180);
-      const col = i < c.step ? '#8dc63f' : i === c.step && !c.doneAt ? '#d7e24a' : '#3a3a3a';
-      s += `<path d="M${(m + r * Math.cos(a0)).toFixed(1)} ${(m + r * Math.sin(a0)).toFixed(1)}A${r} ${r} 0 0 1 ${(m + r * Math.cos(a1)).toFixed(1)} ${(m + r * Math.sin(a1)).toFixed(1)}" stroke="${col}" stroke-width="9" fill="none"/>`;
-    }
-    return `<svg class="tmh-ring" width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}" role="img" aria-label="${c.step} of ${n} steps">${s}<circle cx="${m}" cy="${m}" r="${r - 10}" fill="#3a3326"/><text x="${m}" y="${m + 5}" fill="#fff" font-size="${Math.round(sz / 6)}" font-weight="bold" text-anchor="middle" font-family="Arial">${c.step}/${n}</text></svg>`;
+  // The case picture (Sin City style, black and white). A click opens it larger.
+  function caseImg(c) {
+    const src = PICS[c.id];
+    if (!src) return '';
+    return `<span class="tmh-pic" data-act="zoom" data-v="${esc(c.id)}" title="Larger picture" style="background-image:url(${src})"></span>`;
   }
+  // The larger picture: a click outside the picture window (or Esc) closes it.
+  const zoomBox = () => (zoom && PICS[zoom] ? `<div class="tmh-zoom" data-act="unzoom"><div class="tmh-zw" data-act="noop"><img src="${PICS[zoom]}" alt=""></div></div>` : '');
   const pars = (c) => (c.tale && c.tale.length ? c.tale : [[c.intro, c.story].filter(Boolean).join(' ')]).filter(Boolean);
   const par = (t) => `<span class="tmh-par">${linked(t)}</span>`;
   // The full story: the older parts fold, the newest part stays open.
@@ -438,7 +437,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       const x = it.x || {};
       const cur = it.id === onScreen;
       const go = !cur && !it.lock && it.id !== null;
-      return `<div class="tmh-cl${cur ? ' cur' : ''}${it.lock ? ' off' : ''}"${go ? ` data-act="play" data-v="${esc(it.id)}"` : ''}><span class="tmh-ci"${PICS[x.id || it.pic] ? ` style="background-image:url(${PICS[x.id || it.pic]})"` : ''}>${PICS[x.id || it.pic] ? (it.lock ? '<i>🔒</i>' : '') : it.lock ? '🔒' : '🔍'}</span><div class="tmh-cn"><b>${esc(it.title)}</b><div class="tmh-cs">${esc(it.sub)}</div></div><div class="tmh-seg">${segs(x.step || 0, x.total || 10, cur && !x.doneAt ? x.step || 0 : -1)}</div>${it.lock && it.id ? `<span class="tmh-cc"><button class="go" data-act="unlock" data-v="${esc(it.id)}"${busy || (S.balance || 0) < (S.unlockXanax || 3) ? ' disabled' : ''}>Buy</button></span>` : `<span class="tmh-cc">${x.step || 0}/${x.total || 10}</span>`}</div>`;
+      return `<div class="tmh-cl${cur ? ' cur' : ''}${it.lock ? ' off' : ''}"${go ? ` data-act="play" data-v="${esc(it.id)}"` : ''}><span class="tmh-ci"${PICS[x.id || it.pic] ? ` data-act="zoom" data-v="${esc(x.id || it.pic)}" style="background-image:url(${PICS[x.id || it.pic]})"` : ''}>${PICS[x.id || it.pic] ? (it.lock ? '<i>🔒</i>' : '') : it.lock ? '🔒' : '🔍'}</span><div class="tmh-cn"><b>${esc(it.title)}</b><div class="tmh-cs">${esc(it.sub)}</div></div><div class="tmh-seg">${segs(x.step || 0, x.total || 10, cur && !x.doneAt ? x.step || 0 : -1)}</div>${it.lock && it.id ? `<span class="tmh-cc"><button class="go" data-act="unlock" data-v="${esc(it.id)}"${busy || (S.balance || 0) < (S.unlockXanax || 3) ? ' disabled' : ''}>Buy</button></span>` : `<span class="tmh-cc">${x.step || 0}/${x.total || 10}</span>`}</div>`;
     };
     const msg = caseMsg ? `<div style="margin-top:8px">${caseMsg}</div>` : '';
     return `<div class="tmh-lst">${items.map(row).join('')}</div>${msg}${withCredits ? `<div style="margin-top:18px">${creditLine()}</div>` : ''}`;
@@ -482,7 +481,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
   function pcView(c) {
     const items = caseItems();
     const info = (c.status === 'open' && !c.doneAt) || c.status === 'demo' ? '' : `<div class="mut" style="margin-bottom:6px">${timeLine(c)}</div>`;
-    let h = blackBox(esc(c.title), `<div class="tmh-top">${ring(c, 120)}<div class="tmh-main">${info}${storyBox(c)}<hr class="tmh-hr">${stepBox(c)}</div></div>`, barLine(c), 'tmh-panel');
+    let h = blackBox(esc(c.title), `<div class="tmh-top">${caseImg(c)}<div class="tmh-main">${info}${storyBox(c)}<hr class="tmh-hr">${stepBox(c)}</div></div>`, barLine(c), 'tmh-panel');
     h += blackBox('Chapters', chapterList(c));
     const hints = playing(c) && c.current && !c.current.locked;
     if (hints) h += hintRow(c);
@@ -572,6 +571,9 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       p = document.createElement('div');
       p.id = 'tmh';
       p.addEventListener('click', onClick);
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && zoom) act('unzoom');
+      });
       p.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && e.target.id === 'tmh-ans') act('answer');
         if (e.key === 'Enter' && e.target.id === 'tmh-devid') act('adddev');
@@ -596,7 +598,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       if (err) b += `<div class="bad">${esc(err)}</div>`;
       b += `<div class="mut">Key saved. <a href="#" data-act="newkey">Change key</a> · <a href="#" data-act="delkey">Remove key</a> · v${esc(VER)}</div>`;
     }
-    p.innerHTML = `<div class="h">🔍 <span>Mystery Hunt${S && S.player ? ' · ' + esc(S.player.name) : ''}</span><button class="x" data-act="close" title="Close">✕</button></div><div class="b">${b}</div>`;
+    p.innerHTML = `<div class="h">🔍 <span>Mystery Hunt${S && S.player ? ' · ' + esc(S.player.name) : ''}</span><button class="x" data-act="close" title="Close">✕</button></div><div class="b">${b}</div>${zoomBox()}`;
     if (p.classList.contains('pg')) tornLook(p);
     devSwitch();
     const d = document.getElementById('tmh-devid');
@@ -651,6 +653,11 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
     if (what === 'close') {
       if (location.hash === HASH) history.pushState(null, '', location.pathname + location.search);
       return toggle(false);
+    }
+    if (what === 'noop') return;
+    if (what === 'zoom' || what === 'unzoom') {
+      zoom = what === 'zoom' ? val : '';
+      return render();
     }
     if (what === 'copy') {
       try {
