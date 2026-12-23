@@ -87,7 +87,7 @@ async function common(page, name) {
   const tiles = await page.$$eval('#tmh .tmh-cl .tmh-cn b', (l) => l.map((x) => x.textContent));
   check(tiles.join('|') === 'The Silent Watcher|Old One|Old Two|' + base.live.title + '|The Bitter Gift', 'case list: ' + tiles.join('|'));
   check((await page.locator('#tmh .tmh-cl.cur').count()) === 1 && t.includes('This week · closes'), 'case on screen in the list');
-  check(t.includes('minigame case 1') && t.includes('send 3x Xanax to') && t.includes('with the message on the case') && !t.includes('Case 1'), 'unlock text');
+  check(t.includes('minigame case 1') && t.includes('send 3x Xanax to') && t.includes('with the message on the case') && t.includes('3 Xanax = 1 past case') && !t.includes('Case 1'), 'unlock text');
   await page.click('#tmh [data-act="buy"]');
   await page.waitForTimeout(200);
   check(urls.some((u) => u.startsWith('POST') && u.includes('/hint')), 'Buy did not call /hint');
