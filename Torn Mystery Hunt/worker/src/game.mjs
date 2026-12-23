@@ -69,6 +69,19 @@ export function nextHint(bought, amount) {
 }
 
 const FALLBACK = { name: "detective", property: "home", faction: "neighbors", job: "the city center" };
+// Each name gets a word that says what it is: "Your faction members from The Covenant", "near your company, X".
+const FORM = { name: (v) => v, property: (v) => v + " property", faction: (v) => "faction members from " + v, job: (v) => "your company, " + v };
 export function fill(text, slots) {
-  return String(text || "").replace(/\{(name|property|faction|job)\}/g, (_, k) => (slots && slots[k]) || FALLBACK[k]);
+  return String(text || "").replace(/\{(name|property|faction|job)\}/g, (_, k) => (slots && slots[k] ? FORM[k](slots[k]) : FALLBACK[k]));
+}
+
+// Replays of closed cases: the player sends UNLOCK_PRICE with the text "minigame case N".
+export const UNLOCK_PRICE = 2000000;
+export function caseNo(id) {
+  const m = /^c(\d+)$/.exec(String(id || ""));
+  return m ? Number(m[1]) : 0;
+}
+export function unlockNo(message) {
+  const m = /^minigame case (\d+)$/.exec(normalize(message).replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim());
+  return m ? Number(m[1]) : 0;
 }
