@@ -12,6 +12,8 @@
 // Player keys are never stored: only a SHA-256 hash, to skip a Torn lookup for one day.
 import { DAY, CASE_DAYS, PRICES, UNLOCK_PRICE, UNLOCK_XANAX, normalize, isCorrect, parseCash, parseItem, isHintText, HINT_ITEM, unlockNo, caseNo, flatSteps, chapterDay, chapterOpen, caseClock, rateGate, fill, tale } from "./game.mjs";
 
+import { CALLS, NEEDS, toRef, refreshCase } from "./clues.mjs";
+
 const TORN = "https://api.torn.com/v2";
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -237,6 +239,7 @@ export async function state(env, me, now, want = "") {
     history: await history(env, me.id),
     dev: devOn ? DEV : undefined,
     devs: isOwner ? await devList(env) : undefined,
+    clueErrors: isOwner ? JSON.parse((await meta(env, "clues_errors")) || "[]") : undefined,
     past: await past(env, me, now),
     // Home page: the demo case, the weekly case and the start of the next one.
     demo: await summary(env, parseRow(await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(DEMO).first()), me, now),
@@ -330,6 +333,36 @@ export async function answer(env, me, text, now, want = "") {
   return { correct: true, done: !!done, line: fill(s.step.line, me.slots) };
 }
 
+// Live clues: build the steps with a source (step.live) again from fresh Torn data, so that a changed price,
+// count or text in Torn never makes a wrong step. Runs once a day (before the next chapter opens) and when a
+// player buys a past case. A step that cannot be built again keeps its old text; the owner sees the error.
+export async function checkClues(env, now, fetcher = fetch, only = null) {
+  const rows = ((only ? await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(only).all() : await env.DB.prepare("SELECT id, start, data FROM cases").all()).results || [])
+    .map((r) => ({ ...r, data: JSON.parse(r.data) }))
+    .filter((r) => r.data.chapters && r.data.chapters.some((ch) => ch.steps.some((st) => st.live)));
+  if (!rows.length) return { checked: 0 };
+  const key = await meta(env, "owner_key");
+  if (!key) return { skipped: "no owner key" };
+  const parts = new Set(rows.flatMap((r) => r.data.chapters.flatMap((ch) => ch.steps.flatMap((st) => (st.live && NEEDS[st.live.t]) || []))));
+  const ref = {};
+  for (const p of parts) ref[p] = toRef(p, await torn(CALLS[p], key, fetcher));
+  const errors = [];
+  let updated = 0;
+  for (const r of rows) {
+    const res = refreshCase(r.data, ref);
+    res.errors.forEach((e) => errors.push(r.id + " " + e));
+    if (res.changed) {
+      await env.DB.prepare("UPDATE cases SET data = ? WHERE id = ?").bind(JSON.stringify(res.data), r.id).run();
+      updated++;
+    }
+  }
+  if (!only) {
+    await setMeta(env, "clues_at", now);
+    await setMeta(env, "clues_errors", JSON.stringify(errors));
+  }
+  return { checked: rows.length, updated, errors };
+}
+
 // Reads the owner's events since the last read and opens hints paid with "minigame hint".
 export async function poll(env, now, fetcher = fetch) {
   const key = await meta(env, "owner_key");
@@ -388,6 +421,7 @@ export async function buyCase(env, me, caseId, now) {
   const u = await env.DB.prepare("UPDATE balance SET xanax = xanax - ? WHERE player = ? AND xanax >= ?").bind(UNLOCK_XANAX, me.id, UNLOCK_XANAX).run();
   const changed = u && u.meta ? u.meta.changes : u && u.changes;
   if (!changed) return { error: "Not enough credits: a past case costs " + UNLOCK_XANAX + " credits." };
+  await checkClues(env, now, fetch, r.id).catch(() => null); // the bought case gets fresh Torn facts
   await env.DB.prepare("INSERT OR IGNORE INTO unlocks (case_id, player, at) VALUES (?, ?, ?)").bind(r.id, me.id, now).run();
   return { ok: true, balance: await balanceOf(env, me.id) };
 }
@@ -562,5 +596,13 @@ export default {
   },
   async scheduled(event, env, ctx) {
     ctx.waitUntil(poll(env, Date.now()).catch((e) => console.error("poll", e.message)));
+    // Once a day, near 00:00 TCT (when the next chapter opens): check the live clues.
+    ctx.waitUntil(
+      (async () => {
+        const now = Date.now();
+        const last = Number((await meta(env, "clues_at")) || 0);
+        if (now - last > 20 * 3600000 && new Date(now).getUTCHours() === 23 && new Date(now).getUTCMinutes() >= 40) await checkClues(env, now);
+      })().catch((e) => console.error("clues", e.message)),
+    );
   },
 };
