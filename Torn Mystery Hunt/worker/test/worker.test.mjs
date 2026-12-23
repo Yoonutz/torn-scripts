@@ -55,7 +55,7 @@ test("state fills the story with the player's own data", async () => {
   const { env } = setup(-1000);
   const s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
   assert.equal(s.player.name, "Alex");
-  assert.equal(s.case.intro, "Alex, a thief broke into your Private Island.");
+  assert.equal(s.case.intro, "Alex, a thief broke into your Private Island property.");
   assert.equal(s.case.current.note, "Shelf note for Alex");
   assert.equal(s.case.current.label, "1A");
   assert.deepEqual(s.case.nextHint, { tier: 1, price: 250000 });

@@ -72,6 +72,6 @@ test("nextHint follows 1, 2, 3 and the amount must match", () => {
 
 test("fill puts the player's data in the text, with fallbacks", () => {
   const slots = { name: "Alex", property: "Private Island", faction: "", job: "Oil Rig" };
-  assert.equal(fill("{name}, your {property}. Your {faction} near {job}.", slots), "Alex, your Private Island. Your neighbors near Oil Rig.");
+  assert.equal(fill("{name}, your {property}. Your {faction} near {job}.", slots), "Alex, your Private Island property. Your neighbors near your company, Oil Rig.");
   assert.equal(fill("{property}", {}), "home");
 });
