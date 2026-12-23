@@ -8,7 +8,7 @@
 //   ?case=<id> on /state and /answer: replay a closed case the player unlocked ($2m, "minigame case N")
 // Cron: every 5 minutes, reads the owner's events and opens paid hints.
 // Player keys are never stored: only a SHA-256 hash, to skip a Torn lookup for one day.
-import { DAY, CASE_DAYS, PRICES, UNLOCK_PRICE, normalize, isCorrect, parseCash, parseItem, isHintText, HINT_ITEM, unlockNo, caseNo, flatSteps, caseClock, rateGate, nextHint, fill } from "./game.mjs";
+import { DAY, CASE_DAYS, PRICES, UNLOCK_PRICE, normalize, isCorrect, parseCash, parseItem, isHintText, HINT_ITEM, unlockNo, caseNo, flatSteps, caseClock, rateGate, nextHint, fill, tale } from "./game.mjs";
 
 const TORN = "https://api.torn.com/v2";
 const CORS = {
@@ -162,6 +162,7 @@ export async function state(env, me, now, want = "") {
   const pr = await progress(env, cur.id, me.id);
   const c = { no: caseNo(cur.id), id: cur.id, title: cur.data.title, status: clock.status, start: cur.start, closes: clock.closes, nextOpen: clock.nextOpen, total: steps.length, step: pr.step, waitUntil: pr.wait_until > now ? pr.wait_until : 0 };
   c.board = await board(env, cur.id, clock.closes);
+  c.tale = tale(cur.data, pr.step, !!pr.done_at, me.slots);
   if (pr.done_at) {
     c.doneAt = pr.done_at;
     c.place = c.board.findIndex((b) => b.id === me.id) + 1 || null;

@@ -96,3 +96,16 @@ export function unlockNo(message) {
   const m = /^minigame case (\d+)$/.exec(normalize(message).replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim());
   return m ? Number(m[1]) : 0;
 }
+
+// The story so far: the intro, then one paragraph for each solved chapter, then the outro when the case is solved.
+export function tale(data, step, done, slots) {
+  const out = [];
+  if (data.intro) out.push(fill(data.intro, slots));
+  let end = 0;
+  (data.chapters || []).forEach((ch) => {
+    end += (ch.steps || []).length;
+    if ((done || step >= end) && ch.tale) out.push(fill(ch.tale, slots));
+  });
+  if (done && data.outro) out.push(fill(data.outro, slots));
+  return out;
+}
