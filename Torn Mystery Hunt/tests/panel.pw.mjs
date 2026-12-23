@@ -76,7 +76,7 @@ await run(1280, base, 'step', async (page) => {
   await page.waitForTimeout(1100);
   const cd2 = await page.textContent('#tmh .tmh-cd');
   check(/^4d 23h 59m \d+s$/.test(cd1) && cd1 !== cd2, `countdown not ticking: ${cd1} / ${cd2}`);
-  check(txt.includes('for minigame') && txt.includes('Hint 2: 2x Xanax for the Torn page where the answer is.'), 'hint text missing');
+  check(txt.includes('write for minigame in the message box') && txt.includes('Hint 2: 2x Xanax for the Torn page where the answer is.'), 'hint text missing');
   const labs = await page.evaluate(() => [...document.querySelectorAll('#tmh .sec')].map((e) => (e.classList.contains('story') || e.querySelector('.info-msg') ? 'Story' : ((e.querySelector('.lab, .title-black') || {}).textContent || '').split(':')[0].trim())));
   // A new Torn page shows the saved case at once, before the server answers (3 s late here).
   const gm = await page.evaluate(() => __gm);

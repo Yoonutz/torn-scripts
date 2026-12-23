@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.12
+// @version      1.0.13
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the winner board.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -147,6 +147,7 @@
 #tmh .note{background:#333;border-left:3px solid #c9a227;padding:7px 9px;border-radius:3px;color:#eee}
 #tmh .story{color:#bbb;font-style:italic}
 #tmh .tmh-par{display:block;margin:0 0 8px}
+#tmh .tmh-code{font:bold 12px monospace;background:rgba(255,255,255,.12);padding:1px 5px;border-radius:3px;color:inherit}
 #tmh .tmh-par:last-child{margin-bottom:0}
 #tmh .row{display:flex;gap:6px;flex-wrap:wrap}
 #tmh input{flex:1 1 150px;min-width:0;background:#1e1e1e;border:1px solid #555;color:#fff;padding:6px 7px;border-radius:3px;font:inherit}
@@ -203,7 +204,7 @@ ${msg ? `<div class="bad" style="margin-top:4px">${esc(msg)}</div>` : ''}${remov
       return `<li class="off">🔒 ${head} Opens after Hint ${t - 1}.</li>`;
     }).join('');
     const who = `<a href="https://www.torn.com/profiles.php?XID=${OWNER}" target="_blank" rel="noopener">KamiRen</a>`;
-    return `<div class="sec"><div class="lab">Hints</div><div class="mut">Only Xanax sent to ${who} with the description <b>for minigame</b> (not case sensitive) is counted for hints mechanics.</div><ul class="chs">${rows}</ul><div class="mut">A hint opens here approximately 5 minutes after the Xanax arrives. Hints open in sequence. If the quantity or the text is incorrect, no hint opens and there is no refund.</div></div>`;
+    return `<div class="sec"><div class="lab">Hints</div><div class="mut">To open a hint, send Xanax to ${who} and write <code class="tmh-code">for minigame</code> in the message box of the send. Capital letters do not matter. Only Xanax with this message counts.</div><ul class="chs">${rows}</ul><div class="mut">A hint opens here approximately 5 minutes after the Xanax arrives. Hints open in sequence. If the quantity or the text is incorrect, no hint opens and there is no refund.</div></div>`;
   }
 
   function boardBox(c) {
