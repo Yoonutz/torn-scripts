@@ -177,3 +177,22 @@ test("closed case: $2m with 'minigame case N' unlocks a replay; hints go to it; 
   assert.deepEqual((await poll(env, Date.now(), fakeTorn)).payments, ["no open case"]);
   EVENTS = [];
 });
+
+test("developer tools: only the owner; free hint, solve, unlock, reset; dev finish not on the board", async () => {
+  const { env } = setup(-1000);
+  assert.equal((await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).dev, undefined);
+  assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "hint" })).error, /Only the game owner/);
+  let s = await call(env, "GET", "/state", "oooooooooooooooo");
+  assert.deepEqual(s.dev.map((d) => d.act), ["hint", "solve", "unlock", "reset"]);
+  assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "hint" })).ok, true);
+  s = await call(env, "GET", "/state", "oooooooooooooooo");
+  assert.deepEqual(s.case.hints.map((h) => h.tier), [1]);
+  for (let i = 0; i < 3; i++) assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "solve" })).ok, true);
+  s = await call(env, "GET", "/state", "oooooooooooooooo");
+  assert.ok(s.case.doneAt);
+  assert.equal(s.case.board.length, 0);
+  assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "reset" })).ok, true);
+  s = await call(env, "GET", "/state", "oooooooooooooooo");
+  assert.equal(s.case.step, 0);
+  assert.deepEqual(s.case.hints, []);
+});
