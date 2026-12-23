@@ -120,6 +120,19 @@ test("owner key: only the owner can save it, then paid hints open in sequence", 
   EVENTS = [];
 });
 
+test("a hint goes to the step the player was on when paying, also after a later answer", async () => {
+  const { env } = setup(-1000);
+  await call(env, "POST", "/owner", "oooooooooooooooo", { key: "oooooooooooooooo" });
+  const paid = Math.floor(Date.now() / 1000) - 1;
+  await new Promise((r) => setTimeout(r, 1100));
+  await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "super store" }); // moves to step 1 after paying
+  EVENTS = [{ id: "p1", timestamp: paid, event: 'You were sent $250,000 from <a href="https://www.torn.com/profiles.php?XID=123">Alex</a> with the message: minigame hint' }];
+  const r = await poll(env, Date.now(), fakeTorn);
+  assert.deepEqual(r.payments, ["hint 1 step 0"]);
+  assert.deepEqual((await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).case.nextHint, { tier: 1, price: 250000 });
+  EVENTS = [];
+});
+
 test("closed case shows the solution", async () => {
   const { env } = setup(-7 * DAY);
   const s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");

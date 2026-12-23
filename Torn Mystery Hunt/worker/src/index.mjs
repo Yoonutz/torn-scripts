@@ -169,9 +169,10 @@ export async function answer(env, me, text, now) {
   if (!isCorrect(s.step, text)) return { correct: false };
   const step = pr.step + 1;
   const done = step >= steps.length ? now : null;
-  await env.DB.prepare("INSERT INTO progress (case_id, player, step, done_at, wait_until) VALUES (?, ?, ?, ?, 0) ON CONFLICT(case_id, player) DO UPDATE SET step = excluded.step, done_at = excluded.done_at")
-    .bind(cur.id, me.id, step, done)
-    .run();
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO progress (case_id, player, step, done_at, wait_until) VALUES (?, ?, ?, ?, 0) ON CONFLICT(case_id, player) DO UPDATE SET step = excluded.step, done_at = excluded.done_at").bind(cur.id, me.id, step, done),
+    env.DB.prepare("INSERT OR IGNORE INTO step_log (case_id, player, step, at) VALUES (?, ?, ?, ?)").bind(cur.id, me.id, step, now),
+  ]);
   return { correct: true, done: !!done, line: fill(s.step.line, me.slots) };
 }
 
@@ -194,14 +195,17 @@ export async function poll(env, now, fetcher = fetch) {
     if (seen) continue;
     let result = "no open case";
     if (cur && caseClock(cur.start, now).status === "open") {
-      const pr = await progress(env, cur.id, cash.from);
-      if (pr.done_at) result = "case solved";
+      // The hint is for the step the player was on when the cash was sent, not when this poll runs.
+      const paidAt = ev.timestamp * 1000;
+      const at = await env.DB.prepare("SELECT MAX(step) AS step FROM step_log WHERE case_id = ? AND player = ? AND at <= ?").bind(cur.id, cash.from, paidAt).first();
+      const step = (at && at.step) || 0;
+      if (step >= flatSteps(cur.data).length) result = "case solved";
       else {
-        const got = await bought(env, cur.id, cash.from, pr.step);
+        const got = await bought(env, cur.id, cash.from, step);
         const h = nextHint(got, cash.amount);
         if (h.ok) {
-          await env.DB.prepare("INSERT OR IGNORE INTO hints (case_id, player, step, tier, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, cash.from, pr.step, h.tier, ev.timestamp * 1000).run();
-          result = "hint " + h.tier + " step " + pr.step;
+          await env.DB.prepare("INSERT OR IGNORE INTO hints (case_id, player, step, tier, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, cash.from, step, h.tier, paidAt).run();
+          result = "hint " + h.tier + " step " + step;
         } else result = h.tier ? "amount does not match hint " + h.tier : "no hints left";
       }
     }
