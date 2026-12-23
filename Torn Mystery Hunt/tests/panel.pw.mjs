@@ -71,7 +71,7 @@ await run(1280, base, 'step', async (page) => {
   await page.click('#tmh .tmh-tog[data-v="2"]');
   check(await page.evaluate(() => [...document.querySelectorAll('#tmh .note a')].some((x) => x.textContent === 'Super Store' && x.href === 'https://www.torn.com/city.php')), 'Super Store link missing');
   const lb = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tr')].map((r) => [...r.children].map((c) => c.textContent.trim())));
-  check(lb[0].join('|') === 'Player|Finished' && /^🥈 Watson$/.test(lb[2][0]) && /^\w{3}, \w{3} \d+, \d\d:\d\d TCT$/.test(lb[2][1]) && !txt.includes(' hints'), 'leaderboard: ' + JSON.stringify(lb));
+  check(lb[0].join('|') === 'Position|Player|Finished' && lb[2][0] === '#2 🥈' && lb[2][1] === 'Watson' && /^\w{3}, \w{3} \d+, \d\d:\d\d TCT$/.test(lb[2][2]) && !txt.includes(' hints'), 'leaderboard: ' + JSON.stringify(lb));
   const pars = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-par')].map((e) => e.textContent));
   check(pars.length === 3 && pars[1] === 'Chapter one story.', 'story paragraphs: ' + JSON.stringify(pars));
   check(!txt.includes('gave the computer back'), 'old step line shown with a tale');
@@ -106,7 +106,7 @@ await run(1280, base, 'step', async (page) => {
   check((await page.textContent('#tmh')).includes('Hint 3: 3x Xanax'), 'refresh after the instant open failed');
   console.log('order:', labs.join(' | '));
   check(await page.evaluate(() => !!(__gm['tmh.cache'] && __gm['tmh.cache'].live.case)), 'case not saved for an instant open');
-  check(labs.slice(0, 6).join('|') === 'Case|Story|Chapters|Hints|Leaderboard|Closed cases', 'order: ' + labs.join('|'));
+  check(labs.slice(0, 6).join('|') === 'Case|Story|Chapters|Hints|Closed cases', 'order: ' + labs.join('|'));
   // The answer box keeps focus, text and cursor when the panel refreshes.
   await page.click('#tmh-ans');
   await page.keyboard.type('Spy Cam');
@@ -143,8 +143,8 @@ await run(1280, devState, 'dev', async (page) => {
 const big = JSON.parse(JSON.stringify(base));
 big.case.board = Array.from({ length: 20 }, (_, i) => ({ id: i === 11 ? 123 : 1000 + i, name: 'P' + (i + 1), at: Date.now() - (20 - i) * 60e3, hints: 0 }));
 await run(1280, big, 'board', async (page) => {
-  const rows = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tbody tr')].map((r) => r.children[0].textContent.trim()));
-  check(rows.join('|') === '🥇 P1|🥈 P2|🥉 P3|#4 P4|#5 P5|...|#12 P12|...|#20 P20', 'board rows: ' + rows.join('|'));
+  const rows = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tbody tr')].map((r) => [...r.children].slice(0, 2).map((c) => c.textContent.trim()).join(' ').trim()));
+  check(rows.join('|') === '#1 🥇 P1|#2 🥈 P2|#3 🥉 P3|#4 P4|#5 P5|...|#12 P12|...|#20 P20', 'board rows: ' + rows.join('|'));
 });
 await run(1280, base, 'nodev', async (page) => check(!(await page.$('#tmh-devsw')), 'dev switch shows for a normal player'));
 if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }
