@@ -51,4 +51,6 @@ leaderboard.
 Tests: `node --test "Torn Mystery Hunt/worker/test/game.test.mjs" "Torn Mystery Hunt/worker/test/worker.test.mjs"` and
 `node "Torn Mystery Hunt/tests/panel.pw.mjs"` (add `--shots` for new screenshots).
 
+Case pictures: made with ComfyUI for this game. Icons: [Dazzle Line Icons](https://www.svgrepo.com/collection/dazzle-line-icons/) by Dazzle UI (CC BY 4.0), from SVG Repo.
+
 Made by [KamiRen [2805199]](https://www.torn.com/profiles.php?XID=2805199).
