@@ -139,3 +139,12 @@ test("closed case shows the solution", async () => {
   assert.equal(s.case.status, "closed");
   assert.deepEqual(s.case.solution.map((x) => x.answer), ["Super Store", "Personal Computer", "Spy Camera"]);
 });
+
+test("a private test case shows only to its testers", async () => {
+  const { env } = setup(-86400e3 * 30);
+  env.DB.raw.prepare("INSERT INTO cases (id, start, data) VALUES (?, ?, ?)").run("t1", Date.now() - 1000, JSON.stringify({ ...CASE, testers: [2805199] }));
+  const alex = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.equal(alex.case.id, "c1");
+  const owner = await call(env, "GET", "/state", "oooooooooooooooo");
+  assert.equal(owner.case.id, "t1");
+});

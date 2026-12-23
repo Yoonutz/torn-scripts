@@ -75,9 +75,16 @@ async function player(env, key, now, fetcher) {
 }
 
 // The case that runs now, or the last closed one until the next starts; plus the next one.
-async function cases(env, now) {
-  const cur = await env.DB.prepare("SELECT id, start, data FROM cases WHERE start <= ? ORDER BY start DESC LIMIT 1").bind(now).first();
-  const next = await env.DB.prepare("SELECT id, start, data FROM cases WHERE start > ? ORDER BY start ASC LIMIT 1").bind(now).first();
+// A case with data.testers (player ids) shows only to those players: a private test case.
+async function cases(env, now, pid = null) {
+  const seen = (r) => {
+    const t = JSON.parse(r.data).testers;
+    return !Array.isArray(t) || t.includes(pid);
+  };
+  const past = (await env.DB.prepare("SELECT id, start, data FROM cases WHERE start <= ? ORDER BY start DESC LIMIT 20").bind(now).all()).results || [];
+  const future = (await env.DB.prepare("SELECT id, start, data FROM cases WHERE start > ? ORDER BY start ASC LIMIT 20").bind(now).all()).results || [];
+  const cur = past.find(seen);
+  const next = future.find(seen);
   const parse = (r) => (r ? { id: r.id, start: r.start, data: JSON.parse(r.data) } : null);
   return { cur: parse(cur), next: parse(next) };
 }
@@ -102,7 +109,7 @@ async function board(env, caseId) {
 }
 
 export async function state(env, me, now) {
-  const { cur, next } = await cases(env, now);
+  const { cur, next } = await cases(env, now, me.id);
   const out = {
     player: { id: me.id, name: me.name },
     owner: String(me.id) === String(env.OWNER),
@@ -144,7 +151,7 @@ export async function state(env, me, now) {
 }
 
 export async function answer(env, me, text, now) {
-  const { cur } = await cases(env, now);
+  const { cur } = await cases(env, now, me.id);
   if (!cur) return { error: "No case is open." };
   const clock = caseClock(cur.start, now);
   if (clock.status !== "open") return { error: "This case is closed." };
@@ -184,7 +191,6 @@ export async function poll(env, now, fetcher = fetch) {
   const from = Number((await meta(env, "events_from")) || Math.floor(now / 1000) - 3600);
   const d = await torn("/user/events?limit=100&sort=asc&striptags=false&from=" + from, key, fetcher);
   const events = d.events || [];
-  const { cur } = await cases(env, now);
   let last = from;
   const done = [];
   for (const ev of events) {
@@ -194,6 +200,7 @@ export async function poll(env, now, fetcher = fetch) {
     const seen = await env.DB.prepare("SELECT 1 FROM payments WHERE event_id = ?").bind(ev.id).first();
     if (seen) continue;
     let result = "no open case";
+    const { cur } = await cases(env, now, cash.from);
     if (cur && caseClock(cur.start, now).status === "open") {
       // The hint is for the step the player was on when the cash was sent, not when this poll runs.
       const paidAt = ev.timestamp * 1000;
