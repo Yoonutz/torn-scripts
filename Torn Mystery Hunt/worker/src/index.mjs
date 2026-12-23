@@ -46,6 +46,28 @@ function keyOf(req) {
   return m ? m[1] : "";
 }
 
+// Testers: players the owner added in the developer section. They get the developer tools and see test cases.
+// Only the owner sees and changes the list (meta "devs" = JSON array of player ids).
+async function devIds(env) {
+  try {
+    const v = JSON.parse((await meta(env, "devs")) || "[]");
+    return Array.isArray(v) ? v.map(Number).filter((x) => x > 0) : [];
+  } catch {
+    return [];
+  }
+}
+async function isDev(env, id) {
+  return String(id) === String(env.OWNER) || (await devIds(env)).includes(Number(id));
+}
+async function devList(env) {
+  const out = [];
+  for (const id of await devIds(env)) {
+    const p = await env.DB.prepare("SELECT name FROM players WHERE id = ?").bind(id).first();
+    out.push({ id, name: (p && p.name) || "" });
+  }
+  return out;
+}
+
 async function meta(env, k) {
   const r = await env.DB.prepare("SELECT v FROM meta WHERE k = ?").bind(k).first();
   return r ? r.v : null;
@@ -77,11 +99,12 @@ async function player(env, key, now, fetcher) {
 }
 
 // The case that runs now, or the last closed one until the next starts; plus the next one.
-// A case with data.testers (player ids) shows only to those players: a private test case.
+// A case with data.testers (player ids) shows only to those players and to the owner's testers: a private test case.
 async function cases(env, now, pid = null) {
+  const tester = pid != null && (await isDev(env, pid));
   const seen = (r) => {
     const t = JSON.parse(r.data).testers;
-    return !Array.isArray(t) || t.includes(pid);
+    return !Array.isArray(t) || tester || t.includes(pid);
   };
   const past = (await env.DB.prepare("SELECT id, start, data FROM cases WHERE start <= ? ORDER BY start DESC LIMIT 20").bind(now).all()).results || [];
   const future = (await env.DB.prepare("SELECT id, start, data FROM cases WHERE start > ? ORDER BY start ASC LIMIT 20").bind(now).all()).results || [];
@@ -132,7 +155,7 @@ async function bought(env, caseId, pid, step) {
 }
 
 // The winner board counts only finishes before the case closed: replays are not on it.
-// Runs touched by the developer tools stay off the board, but the owner sees his own, marked "dev".
+// Runs touched by the developer tools stay off the board, but the owner or tester sees their own, marked "dev".
 async function board(env, caseId, closes, viewer = 0, owner = false) {
   const r = await env.DB.prepare(
     "SELECT p.player AS id, pl.name AS name, p.done_at AS at, (SELECT COUNT(*) FROM hints h WHERE h.case_id = p.case_id AND h.player = p.player) AS hints, EXISTS (SELECT 1 FROM meta m WHERE m.k = 'dev:' || p.case_id || ':' || p.player) AS dev FROM progress p LEFT JOIN players pl ON pl.id = p.player WHERE p.case_id = ? AND p.done_at IS NOT NULL AND p.done_at < ? ORDER BY p.done_at ASC",
@@ -144,6 +167,8 @@ async function board(env, caseId, closes, viewer = 0, owner = false) {
 
 export async function state(env, me, now, want = "") {
   const { cur, next, replay } = await pick(env, me, now, want);
+  const devOn = await isDev(env, me.id);
+  const isOwner = String(me.id) === String(env.OWNER);
   if (replay) await env.DB.prepare("INSERT INTO active (player, case_id) VALUES (?, ?) ON CONFLICT(player) DO UPDATE SET case_id = excluded.case_id").bind(me.id, cur.id).run();
   else await env.DB.prepare("DELETE FROM active WHERE player = ?").bind(me.id).run();
   const out = {
@@ -154,7 +179,8 @@ export async function state(env, me, now, want = "") {
     next: next ? { title: next.data.title, start: next.start } : null,
     case: null,
     unlockPrice: UNLOCK_PRICE,
-    dev: String(me.id) === String(env.OWNER) ? DEV : undefined,
+    dev: devOn ? DEV : undefined,
+    devs: isOwner ? await devList(env) : undefined,
     past: await past(env, me, now),
   };
   if (!cur) return out;
@@ -162,7 +188,7 @@ export async function state(env, me, now, want = "") {
   const clock = clockOf(cur, now, replay);
   const pr = await progress(env, cur.id, me.id);
   const c = { no: caseNo(cur.id), id: cur.id, title: cur.data.title, status: clock.status, start: cur.start, closes: clock.closes, nextOpen: clock.nextOpen, total: steps.length, step: pr.step, waitUntil: pr.wait_until > now ? pr.wait_until : 0 };
-  c.board = await board(env, cur.id, clock.closes, me.id, String(me.id) === String(env.OWNER));
+  c.board = await board(env, cur.id, clock.closes, me.id, devOn);
   c.tale = tale(cur.data, pr.step, !!pr.done_at, me.slots);
   if (pr.done_at) {
     c.doneAt = pr.done_at;
@@ -287,16 +313,26 @@ export async function poll(env, now, fetcher = fetch) {
   return { read: events.length, payments: done };
 }
 
-// Developer tools: only the owner's key passes. The script only shows what the server sends here.
+// Developer tools: only the owner's key and the keys of his testers pass. Adding or removing testers: owner only. The script only shows what the server sends here.
 const DEV = [
   { act: "hint", label: "Open the next hint (free)" },
   { act: "solve", label: "Solve this step" },
+  { act: "solveall", label: "Solve the full case" },
   { act: "unlock", label: "Unlock all closed cases" },
   { act: "reset", label: "Reset my progress in this case" },
 ];
 export async function dev(env, me, body, now) {
-  if (String(me.id) !== String(env.OWNER)) return { error: "Only the game owner can do this." };
+  if (!(await isDev(env, me.id))) return { error: "Only the game owner and the testers can do this." };
   const act = body && body.act;
+  if (act === "adddev" || act === "deldev") {
+    if (String(me.id) !== String(env.OWNER)) return { error: "Only the game owner can do this." };
+    const id = Number(String((body && body.player) || "").replace(/\D/g, ""));
+    if (!(id > 0) || String(id) === String(env.OWNER)) return { error: "Type the player ID, for example 2805199." };
+    const ids = (await devIds(env)).filter((x) => x !== id);
+    if (act === "adddev") ids.push(id);
+    await setMeta(env, "devs", JSON.stringify(ids));
+    return { ok: true, done: act === "adddev" ? "Tester [" + id + "] added." : "Tester [" + id + "] removed." };
+  }
   if (act === "unlock") {
     const list = await past(env, me, now);
     for (const p of list) await env.DB.prepare("INSERT OR IGNORE INTO unlocks (case_id, player, at) VALUES (?, ?, ?)").bind(p.id, me.id, now).run();
@@ -322,6 +358,16 @@ export async function dev(env, me, body, now) {
     if (got.length >= PRICES.length) return { error: "All 3 hints are open." };
     await env.DB.batch([env.DB.prepare("INSERT OR IGNORE INTO hints (case_id, player, step, tier, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, me.id, pr.step, got.length + 1, now), mark]);
     return { ok: true, done: "Hint " + (got.length + 1) + " open." };
+  }
+  if (act === "solveall") {
+    const left = [];
+    for (let i = pr.step + 1; i <= steps.length; i++) left.push(env.DB.prepare("INSERT OR IGNORE INTO step_log (case_id, player, step, at) VALUES (?, ?, ?, ?)").bind(cur.id, me.id, i, now));
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO progress (case_id, player, step, done_at, wait_until) VALUES (?, ?, ?, ?, 0) ON CONFLICT(case_id, player) DO UPDATE SET step = excluded.step, done_at = excluded.done_at").bind(cur.id, me.id, steps.length, now),
+      ...left,
+      mark,
+    ]);
+    return { ok: true, done: "Case solved." };
   }
   if (act === "solve") {
     const step = pr.step + 1;

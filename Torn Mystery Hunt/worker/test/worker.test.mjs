@@ -185,7 +185,7 @@ test("developer tools: only the owner; free hint, solve, unlock, reset; dev fini
   assert.equal((await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).dev, undefined);
   assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "hint" })).error, /Only the game owner/);
   let s = await call(env, "GET", "/state", "oooooooooooooooo");
-  assert.deepEqual(s.dev.map((d) => d.act), ["hint", "solve", "unlock", "reset"]);
+  assert.deepEqual(s.dev.map((d) => d.act), ["hint", "solve", "solveall", "unlock", "reset"]);
   assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "hint" })).ok, true);
   s = await call(env, "GET", "/state", "oooooooooooooooo");
   assert.deepEqual(s.case.hints.map((h) => h.tier), [1]);
@@ -199,4 +199,41 @@ test("developer tools: only the owner; free hint, solve, unlock, reset; dev fini
   s = await call(env, "GET", "/state", "oooooooooooooooo");
   assert.equal(s.case.step, 0);
   assert.deepEqual(s.case.hints, []);
+});
+
+test("testers: only the owner adds or removes them; a tester gets the developer tools and the test cases", async () => {
+  const { env } = setup(-1000);
+  env.DB.raw.prepare("INSERT INTO cases (id, start, data) VALUES (?, ?, ?)").run("t1", Date.now() - 500, JSON.stringify({ ...CASE, testers: [2805199] }));
+  let a = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.equal(a.dev, undefined);
+  assert.equal(a.devs, undefined);
+  assert.equal(a.case.id, "c1"); // the test case stays hidden
+  assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "adddev", player: "123" })).error, /Only the game owner/);
+  let o = await call(env, "GET", "/state", "oooooooooooooooo");
+  assert.deepEqual(o.devs, []);
+  assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "adddev", player: "123" })).ok, true);
+  o = await call(env, "GET", "/state", "oooooooooooooooo");
+  assert.deepEqual(o.devs, [{ id: 123, name: "Alex" }]);
+  a = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.deepEqual(a.dev.map((d) => d.act), ["hint", "solve", "solveall", "unlock", "reset"]);
+  assert.equal(a.devs, undefined); // a tester does not see the tester list
+  assert.equal(a.case.id, "t1"); // a tester sees the test case
+  assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "adddev", player: "456" })).error, /Only the game owner can/);
+  assert.equal((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "solve" })).ok, true);
+  assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "deldev", player: "123" })).ok, true);
+  a = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.equal(a.dev, undefined);
+  assert.equal(a.case.id, "c1");
+  assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "hint" })).error, /Only the game owner/);
+});
+
+test("developer tools: solve the full case at once", async () => {
+  const { env } = setup(-1000);
+  assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "solve" })).ok, true);
+  assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "solveall" })).ok, true);
+  const s = await call(env, "GET", "/state", "oooooooooooooooo");
+  assert.ok(s.case.doneAt);
+  assert.equal(s.case.board[0].dev, true);
+  assert.match((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "solveall" })).error, /Reset it first/);
+  assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "solveall" })).error, /Only the game owner/);
 });
