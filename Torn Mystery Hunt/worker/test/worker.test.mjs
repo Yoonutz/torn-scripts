@@ -180,7 +180,7 @@ test("closed case: $2m with 'minigame case N' unlocks a replay; hints go to it; 
   EVENTS = [];
 });
 
-test("developer tools: only the owner; free hint, solve, unlock, reset; dev finish not on the board", async () => {
+test("developer tools: only the owner; free hint, solve, unlock, reset; dev finish only on the owner's own board", async () => {
   const { env } = setup(-1000);
   assert.equal((await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).dev, undefined);
   assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "hint" })).error, /Only the game owner/);
@@ -192,7 +192,9 @@ test("developer tools: only the owner; free hint, solve, unlock, reset; dev fini
   for (let i = 0; i < 3; i++) assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "solve" })).ok, true);
   s = await call(env, "GET", "/state", "oooooooooooooooo");
   assert.ok(s.case.doneAt);
-  assert.equal(s.case.board.length, 0);
+  assert.equal(s.case.board.length, 1); // the owner sees his own developer run, marked
+  assert.equal(s.case.board[0].dev, true);
+  assert.equal((await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).case.board.length, 0); // other players do not
   assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "reset" })).ok, true);
   s = await call(env, "GET", "/state", "oooooooooooooooo");
   assert.equal(s.case.step, 0);

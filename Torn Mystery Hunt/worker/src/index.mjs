@@ -132,13 +132,14 @@ async function bought(env, caseId, pid, step) {
 }
 
 // The winner board counts only finishes before the case closed: replays are not on it.
-async function board(env, caseId, closes) {
+// Runs touched by the developer tools stay off the board, but the owner sees his own, marked "dev".
+async function board(env, caseId, closes, viewer = 0, owner = false) {
   const r = await env.DB.prepare(
-    "SELECT p.player AS id, pl.name AS name, p.done_at AS at, (SELECT COUNT(*) FROM hints h WHERE h.case_id = p.case_id AND h.player = p.player) AS hints FROM progress p LEFT JOIN players pl ON pl.id = p.player WHERE p.case_id = ? AND p.done_at IS NOT NULL AND p.done_at < ? AND NOT EXISTS (SELECT 1 FROM meta m WHERE m.k = 'dev:' || p.case_id || ':' || p.player) ORDER BY p.done_at ASC",
+    "SELECT p.player AS id, pl.name AS name, p.done_at AS at, (SELECT COUNT(*) FROM hints h WHERE h.case_id = p.case_id AND h.player = p.player) AS hints, EXISTS (SELECT 1 FROM meta m WHERE m.k = 'dev:' || p.case_id || ':' || p.player) AS dev FROM progress p LEFT JOIN players pl ON pl.id = p.player WHERE p.case_id = ? AND p.done_at IS NOT NULL AND p.done_at < ? ORDER BY p.done_at ASC",
   )
     .bind(caseId, closes)
     .all();
-  return r.results || [];
+  return (r.results || []).filter((x) => !x.dev || (owner && String(x.id) === String(viewer))).map((x) => (x.dev ? { ...x, dev: true } : (delete x.dev, x)));
 }
 
 export async function state(env, me, now, want = "") {
@@ -161,7 +162,7 @@ export async function state(env, me, now, want = "") {
   const clock = clockOf(cur, now, replay);
   const pr = await progress(env, cur.id, me.id);
   const c = { no: caseNo(cur.id), id: cur.id, title: cur.data.title, status: clock.status, start: cur.start, closes: clock.closes, nextOpen: clock.nextOpen, total: steps.length, step: pr.step, waitUntil: pr.wait_until > now ? pr.wait_until : 0 };
-  c.board = await board(env, cur.id, clock.closes);
+  c.board = await board(env, cur.id, clock.closes, me.id, String(me.id) === String(env.OWNER));
   c.tale = tale(cur.data, pr.step, !!pr.done_at, me.slots);
   if (pr.done_at) {
     c.doneAt = pr.done_at;
