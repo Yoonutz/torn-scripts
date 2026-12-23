@@ -86,5 +86,15 @@ await run(1280, reveal, 'reveal', async (page) => {
   check((await page.locator('#tmh button.opt').count()) === 3, 'suspect buttons missing');
 });
 await run(390, reveal, 'reveal');
+const devState = JSON.parse(JSON.stringify(base));
+devState.dev = [{ act: 'hint', label: 'Open the next hint (free)' }];
+await run(1280, devState, 'dev', async (page) => {
+  check(!(await page.$('#tmh [data-act="dev"]')), 'dev buttons show while dev mode is off');
+  await page.click('#tmh-devsw');
+  await page.click('#tmh [data-act="dev"]');
+  await page.waitForTimeout(300);
+  check(globalThis.__urls.some((u) => u.includes('/dev') && u.includes('"act":"hint"')), 'dev button did not call /dev');
+});
+await run(1280, base, 'nodev', async (page) => check(!(await page.$('#tmh-devsw')), 'dev switch shows for a normal player'));
 if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }
 console.log('panel: OK');

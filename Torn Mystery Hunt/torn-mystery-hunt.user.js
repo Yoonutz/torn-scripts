@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.5
+// @version      1.0.6
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the winner board.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -28,7 +28,8 @@
   let tick = 0;
   let flash = '';
   let removed = false;
-  let replay = ''; // id of a closed case the player replays (after a $2m unlock)
+  let replay = '';
+  let devMsg = ''; // id of a closed case the player replays (after a $2m unlock)
 
   const store = {
     get(k, d) {
@@ -115,6 +116,9 @@
 #tmh.pg .tmh-msg{margin:0 0 10px}
 #tmh.pg button.torn-btn{margin:0}
 #tmh .off{opacity:.45}
+.tmh-devsw{float:right;cursor:pointer;font-size:12px;line-height:24px;color:#9a9a9a}
+.tmh-devsw b{color:#8fc45a}
+#tmh .devrow{display:flex;gap:6px;flex-wrap:wrap}
 #tmh .chs{list-style:none;margin:0;padding:0}
 #tmh .chs li{padding:3px 0;border-bottom:1px solid rgba(128,128,128,.25)}
 #tmh .chs li:last-child{border-bottom:0}
@@ -208,6 +212,35 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
   }
 
   // All chapters: done, open now, or locked (grey) with the time it opens.
+  // Developer tools: the server sends this list only for the owner's key and checks each action again.
+  function devBox() {
+    const btns = S.dev.map((d) => `<button class="go" data-act="dev" data-v="${esc(d.act)}"${busy ? ' disabled' : ''}>${esc(d.label)}</button>`).join('');
+    return `<div class="sec"><div class="lab">Developer</div><div class="devrow">${btns}</div>${devMsg ? `<div class="mut" style="margin-top:4px">${devMsg}</div>` : ''}</div>`;
+  }
+  function devSwitch() {
+    let sw = document.getElementById('tmh-devsw');
+    const pg = document.getElementById('tmh-page');
+    const host = pg ? pg.querySelector('.content-title') : document.querySelector('#tmh .h span');
+    if (!S || !S.dev || !host) {
+      if (sw) sw.remove();
+      return;
+    }
+    if (!sw || sw.parentNode !== host) {
+      if (sw) sw.remove();
+      sw = document.createElement('span');
+      sw.id = 'tmh-devsw';
+      sw.className = 'tmh-devsw';
+      sw.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        store.set('tmh.dev', !store.get('tmh.dev', false));
+        render();
+      });
+      host.insertBefore(sw, host.firstChild);
+    }
+    sw.innerHTML = 'Developer mode: ' + (store.get('tmh.dev', false) ? '<b>ON</b>' : 'OFF');
+  }
+
   function chaptersBox(c) {
     if (!c.current) return '';
     const n = 5;
@@ -316,7 +349,10 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
       while (sec.firstChild) box.lastChild.appendChild(sec.firstChild);
       sec.replaceWith(box);
     });
-    p.querySelectorAll('button.go, button.opt').forEach((b) => b.classList.add('torn-btn', 'btn-dark-bg'));
+    p.querySelectorAll('button.go, button.opt').forEach((b) => {
+      b.classList.remove('go', 'opt');
+      b.classList.add('torn-btn', 'btn-dark-bg');
+    });
   }
 
   function render() {
@@ -343,6 +379,7 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
     if (!store.get(KEY, '')) b = keyBox(err);
     else if (!S) b = err ? `<div class="bad">${esc(err)}</div><div class="sec mut" style="margin-top:6px"><a href="#" data-act="newkey">Change key</a> · <a href="#" data-act="delkey">Remove key</a></div>` : '<div class="mut">Loading the case...</div>';
     else {
+      if (S.dev && store.get('tmh.dev', false)) b += devBox();
       if (S.owner && !S.ownerReady) b += ownerBox();
       if (S.case) b += caseBox(S.case);
       else b += `<div class="sec"><div class="lab">No case is open</div><div class="mut">${S.next ? 'Next case: <b>' + esc(S.next.title) + '</b>, ' + day(S.next.start) + '. In ' + left(S.next.start) + '.' : 'The next case is not ready yet.'}</div></div>`;
@@ -353,6 +390,7 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
     }
     p.innerHTML = `<div class="h">🔍 <span>Mystery Hunt${S && S.player ? ' · ' + esc(S.player.name) : ''}</span><button class="x" data-act="close" title="Close">✕</button></div><div class="b">${b}</div>`;
     if (p.classList.contains('pg')) tornLook(p);
+    devSwitch();
     const t = document.getElementById('tmh-ans');
     if (t && keep) t.value = keep;
   }
@@ -408,6 +446,11 @@ It opens here approximately 5 minutes after the payment. If the amount or the te
         const v = (document.getElementById('tmh-owner').value || '').trim();
         const r = await http('POST', '/owner', { key: v });
         err = r.error || '';
+      } else if (what === 'dev') {
+        const r = await http('POST', '/dev', { act: val, case: replay });
+        devMsg = r.error ? `<span class="bad">${esc(r.error)}</span>` : `<span class="ok">${esc(r.done || 'Done.')}</span>`;
+        busy = false;
+        return refresh();
       } else if (what === 'answer' || what === 'pick') {
         const v = what === 'pick' ? val : (document.getElementById('tmh-ans').value || '').trim();
         if (!v) return;
