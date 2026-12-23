@@ -1,7 +1,7 @@
 // Game rules without Cloudflare. Run: node --test "Torn Mystery Hunt/worker/test"
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { normalize, isCorrect, parseCash, parseItem, isHintText, flatSteps, caseClock, rateGate, nextHint, fill, PRICES, DAY } from "../src/game.mjs";
+import { normalize, isCorrect, parseCash, parseItem, isHintText, flatSteps, caseClock, rateGate, nextHint, fill, tale, PRICES, DAY } from "../src/game.mjs";
 
 const CASE = {
   title: "The Potato Camera",
@@ -83,4 +83,12 @@ test("fill puts the player's data in the text, with fallbacks", () => {
   const slots = { name: "Alex", property: "Private Island", faction: "", job: "Oil Rig" };
   assert.equal(fill("{name}, your {property}. Your {faction} near {job}.", slots), "Alex, your Private Island property. Your neighbors near your company, Oil Rig.");
   assert.equal(fill("{property}", {}), "home");
+});
+
+test("tale adds one paragraph for each solved chapter, and the outro at the end", () => {
+  const d = { intro: "Hi {name}.", outro: "Bye.", chapters: [{ tale: "One.", steps: [{}, {}] }, { tale: "Two.", steps: [{}, {}] }] };
+  assert.deepEqual(tale(d, 0, false, { name: "Al" }), ["Hi Al."]);
+  assert.deepEqual(tale(d, 1, false, {}), ["Hi detective."]);
+  assert.deepEqual(tale(d, 2, false, {}), ["Hi detective.", "One."]);
+  assert.deepEqual(tale(d, 4, true, {}), ["Hi detective.", "One.", "Two.", "Bye."]);
 });
