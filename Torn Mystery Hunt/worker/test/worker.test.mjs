@@ -28,6 +28,9 @@ const CASE = {
   ],
 };
 
+// Actions answer with the new state; most checks look only at the action result.
+const bare = (r) => { const { state, ...rest } = r; return rest; };
+
 const KEYS = { aaaaaaaaaaaaaaaa: 123, oooooooooooooooo: 2805199 };
 let EVENTS = [];
 function fakeTorn(url, init) {
@@ -69,7 +72,7 @@ test("bad key is refused", async () => {
 
 test("answers move the player on; chapter 2 stays locked on day 1", async () => {
   const { env } = setup(-1000);
-  assert.deepEqual(await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "pharmacy" }), { correct: false });
+  assert.deepEqual(bare(await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "pharmacy" })), { correct: false });
   const ok = await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: " super STORE " });
   assert.equal(ok.correct, true);
   assert.equal(ok.line, "Correct line");
@@ -120,16 +123,16 @@ test("owner key: only the owner can save it; hint Xanax fills the balance; the p
   assert.deepEqual((await poll(env, Date.now(), fakeTorn)).payments, []);
   s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
   assert.equal(s.balance, 7);
-  assert.deepEqual(await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", {}), { ok: true, tier: 1, balance: 6 });
-  assert.deepEqual(await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", {}), { ok: true, tier: 2, balance: 4 });
-  assert.deepEqual(await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", {}), { ok: true, tier: 3, balance: 1 });
+  assert.deepEqual(bare(await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", {})), { ok: true, tier: 1, balance: 6 });
+  assert.deepEqual(bare(await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", {})), { ok: true, tier: 2, balance: 4 });
+  assert.deepEqual(bare(await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", {})), { ok: true, tier: 3, balance: 1 });
   assert.match((await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", {})).error, /All 3 hints/);
   s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
   assert.deepEqual(s.case.hints.map((h) => h.text), ["n1", "p1", "Super Store"]);
   assert.equal(s.case.nextHint, null);
   // the left-over Xanax stays for the next step
   await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "super store" });
-  assert.deepEqual(await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", {}), { ok: true, tier: 1, balance: 0 });
+  assert.deepEqual(bare(await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", {})), { ok: true, tier: 1, balance: 0 });
   assert.match((await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", {})).error, /Hint 2 costs 2/);
   s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
   assert.deepEqual(s.history.filter((h) => h.kind === "hint").map((h) => h.credits).sort(), [-1, -1, -2, -3]);
@@ -372,4 +375,38 @@ test("pictures of cases after the next one: only for the owner and the testers",
   const own = await pic("c3", "oooooooooooooooo");
   assert.equal(own.status, 200); // later: the owner
   assert.equal(own.headers.get("Cache-Control"), "private, no-store");
+});
+
+test("hints: a second press or two requests at the same time open one hint and charge one time", async () => {
+  const { env } = setup(-1000);
+  await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  env.DB.raw.prepare("INSERT INTO balance (player, xanax) VALUES (123, 10)").run();
+  // two presses for hint 1 at the same time: one opens it, the other gets an error and pays nothing
+  const two = await Promise.all([1, 1].map((tier) => call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", { tier })));
+  assert.equal(two.filter((r) => r.ok).length, 1);
+  assert.match(two.find((r) => !r.ok).error, /Hint 1 is already open/);
+  // a late second press for hint 1 does not buy hint 2
+  assert.match((await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", { tier: 1 })).error, /Hint 1 is already open/);
+  const r = await call(env, "POST", "/hint", "aaaaaaaaaaaaaaaa", { tier: 2 });
+  assert.equal(r.tier, 2);
+  assert.equal(r.balance, 7); // 10 - 1 - 2
+  // the answer carries the new state: the panel needs no second request
+  assert.deepEqual(r.state.case.hints.map((h) => h.tier), [1, 2]);
+  assert.deepEqual(r.state.case.nextHint, { tier: 3, price: 3 });
+});
+
+test("ratings: only a player who solved the case rates it; developers see ratings and feedback per case", async () => {
+  const { env } = setup(-3 * DAY);
+  env.DB.raw.prepare("UPDATE cases SET start = ? WHERE id = 'c1'").run(Date.now() - 9 * DAY / 2);
+  assert.match((await call(env, "POST", "/rate", "aaaaaaaaaaaaaaaa", { stars: 5 })).error, /Solve the case first/);
+  env.DB.raw.prepare("INSERT INTO progress (case_id, player, step, done_at, wait_until) VALUES ('c1', 123, 3, ?, 0)").run(Date.now());
+  assert.match((await call(env, "POST", "/rate", "aaaaaaaaaaaaaaaa", { stars: 9 })).error, /1 to 5/);
+  const r = await call(env, "POST", "/rate", "aaaaaaaaaaaaaaaa", { stars: 4, text: "  Good   story,\n hard step 2 " });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.state.case.rating, { stars: 4, text: "Good story, hard step 2" });
+  assert.equal(r.state.ratings, undefined); // a normal player does not see the list
+  await call(env, "POST", "/rate", "aaaaaaaaaaaaaaaa", { stars: 5, text: "Changed my mind" }); // a second rating replaces the first
+  const o = await call(env, "GET", "/state", "oooooooooooooooo");
+  assert.equal(o.ratings.length, 1);
+  assert.deepEqual({ ...o.ratings[0], list: o.ratings[0].list.map((x) => [x.name, x.stars, x.text]) }, { id: "c1", title: "The Potato Camera", n: 1, avg: 5, list: [["Alex", 5, "Changed my mind"]] });
 });
