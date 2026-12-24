@@ -45,7 +45,8 @@ async function open(width, state, gm) {
   await page.exposeFunction('__srv', (method, url, data) => {
     urls.push(method + ' ' + url + ' ' + (data || ''));
     if (url.endsWith('/answer')) return JSON.stringify(JSON.parse(data).answer.toLowerCase() === 'spy camera' ? { correct: true } : { correct: false });
-    if (url.endsWith('/hint')) return JSON.stringify({ tier: 2 });
+    if (url.endsWith('/hint')) return new Promise((ok) => setTimeout(() => ok(JSON.stringify({ ok: true, tier: 2, state })), 400)); // a slow server
+    if (url.endsWith('/rate')) return JSON.stringify({ ok: true, done: 'Thank you for the rating.', state });
     if (url.endsWith('/unlock')) return JSON.stringify({ ok: true, balance: 1 });
     if (url.includes('/pic?id=')) return JSON.stringify({ src: PIC });
     return JSON.stringify(state);
@@ -79,7 +80,7 @@ async function common(page, name) {
   const t = await page.textContent('#tmh');
   check(t.includes('Previous story (2)') && t.includes('Chapter two story.') && t.includes('Chapter 2: The Tool · The lens'), 'story or step head');
   check(/Time left: 4d 23h 59m \d+s/.test(t), 'time left');
-  check((await page.locator('#tmh .tmh-hl').count()) === 4 && t.includes('Balance4 credits') && t.includes('Hint 2: The Torn page where the answer isCosts: 2 credits') && t.indexOf('Purchase credits') < t.indexOf('Hint 1:') && t.indexOf('Balance') < t.indexOf('Purchase credits') && t.includes('A lens is part of a camera.') && t.includes('mystery hunt minigame'), 'hint cards');
+  check((await page.locator('#tmh .tmh-hl').count()) === 4 && t.includes('Balance4 credits') && t.includes('Hint 1: A first clueCosts: 1 credit') && t.includes('Hint 2: A stronger clueCosts: 2 credits') && t.includes('Hint 3: The answerCosts: 3 credits') && t.indexOf('Purchase credits') < t.indexOf('Hint 1:') && t.indexOf('Balance') < t.indexOf('Purchase credits') && t.includes('A lens is part of a camera.') && t.includes('mystery hunt minigame'), 'hint cards');
   check(t.includes('Chapter 1: The Shelf') && t.includes('2/2 steps') && t.includes('Chapter 2: The Tool') && t.includes('Current step') && !t.includes('The receipt') && !t.includes('Progress'), 'chapter list');
   // Transaction history: folded, opens nested under the Balance row, Torn event-log rows with TCT time
   check(!t.includes('You bought the past case'), 'history must start folded');
@@ -121,9 +122,14 @@ async function common(page, name) {
   check((await page.textContent('#tmh')).includes('Message copied to clipboard'), 'Copy message');
   const cy = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-copy > *')].map((x) => { const b = x.getBoundingClientRect(); return [b.left, b.top + b.height / 2]; }));
   check(cy.length === 2 && cy[1][0] > cy[0][0] && Math.abs(cy[0][1] - cy[1][1]) < 1.5, 'copied text not right of the button, centered: ' + JSON.stringify(cy));
+  // A second press while the server is slow: the button is grey at once, one request only, with the hint number.
+  const n0 = urls.length;
   await page.click('#tmh [data-act="buy"]');
-  await page.waitForTimeout(200);
-  check(urls.some((u) => u.startsWith('POST') && u.includes('/hint')), 'Buy did not call /hint');
+  check(await page.evaluate(() => document.querySelector('#tmh [data-act="buy"]').disabled), 'Buy not grey at once');
+  await page.click('#tmh [data-act="buy"]', { force: true }).catch(() => {});
+  await page.waitForTimeout(600);
+  const after = urls.slice(n0);
+  check(after.filter((u) => u.includes('/hint')).length === 1 && after.some((u) => u.includes('/hint') && u.includes('"tier":')) && !after.some((u) => u.includes('/state')), 'Buy: one /hint with tier, no second /state: ' + after.join(' | '));
   await page.fill('#tmh-ans', 'RS232 Cable');
   await page.click('#tmh [data-act=answer]');
   await page.waitForFunction(() => document.getElementById('tmh').textContent.includes('Not correct'));
@@ -172,10 +178,20 @@ for (const w of [1280, 390]) {
 const solved = clone(base);
 Object.assign(solved.case, { doneAt: now - 60e3, step: 10, current: null, chapters: [1, 2, 3, 4, 5].map((i) => ({ title: 'Title ' + i, steps: ['Sub ' + i + 'a', 'Sub ' + i + 'b'] })) });
 {
-  const { browser, page } = await open(1280, solved);
+  const { browser, page, urls } = await open(1280, solved);
   await page.waitForSelector('#tmh .tmh-top');
   const t = await page.textContent('#tmh');
   check(t.includes('Case solved') && !(await page.$('#tmh .tmh-hl')) && t.includes('Chapter 5: Title 5') && !t.includes('Current step'), 'solved');
+  // Rating: Send stays grey until a star is selected; the text stays when the panel is built again
+  check(t.includes('Rate this case') && (await page.locator('#tmh .tmh-star').count()) === 5 && (await page.evaluate(() => document.querySelector('#tmh [data-act="rate"]').disabled)), 'rating box');
+  await page.fill('#tmh-fb', 'Nice story');
+  await page.click('#tmh .tmh-star[data-v="4"]');
+  check((await page.locator('#tmh .tmh-star.on').count()) === 4 && (await page.inputValue('#tmh-fb')) === 'Nice story', 'stars or text lost');
+  await page.click('#tmh [data-act="rate"]');
+  await page.waitForTimeout(200);
+  check(urls.some((u) => u.includes('/rate') && u.includes('"stars":4') && u.includes('Nice story')), 'rate request: ' + urls.slice(-2).join(' | '));
+  check((await page.textContent('#tmh')).includes('Thank you for the rating.'), 'rating result');
+  await common(page, 'solved-rate');
   await browser.close();
 }
 const big = clone(base);
@@ -190,6 +206,7 @@ big.case.board = Array.from({ length: 20 }, (_, i) => ({ id: i === 11 ? 123 : 10
 }
 const devState = clone(base);
 devState.dev = [{ act: 'hint', label: 'Open the next hint (free)' }];
+devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, list: [{ player: 77, name: 'Alex', stars: 5, text: 'Great', at: now - 3600e3 }, { player: 78, name: 'Bo', stars: 4, text: '', at: now - 7200e3 }] }];
 {
   const { browser, page, urls } = await open(1280, devState);
   await page.waitForSelector('#tmh-devsw');
@@ -198,6 +215,10 @@ devState.dev = [{ act: 'hint', label: 'Open the next hint (free)' }];
   await page.click('#tmh [data-act="dev"]');
   await page.waitForTimeout(300);
   check(urls.some((u) => u.includes('/dev') && u.includes('"act":"hint"')), 'dev button did not call /dev');
+  const dt = await page.textContent('#tmh');
+  check(dt.includes('Ratings and feedback') && dt.includes('The Sleeping Guard: 4.5 of 5 (2 ratings)'), 'dev ratings list');
+  await page.click("#tmh .tmh-rd summary");
+  check((await page.textContent('#tmh')).includes('Great'), 'dev feedback text');
   await browser.close();
 }
 {

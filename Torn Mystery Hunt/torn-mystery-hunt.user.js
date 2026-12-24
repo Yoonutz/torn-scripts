@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.38
+// @version      1.0.39
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -43,6 +43,9 @@
   let storyOpen = false; // the "Previous story" fold stays open over refreshes
   let picked = false; // true after the first /state: then the page asks for the case on screen
   let devMsg = ''; // the result of the last developer action
+  let rateStars = 0; // the stars that the player selected, before Send
+  let rateText = ''; // the feedback text, kept when the panel is built again
+  let rateMsg = ''; // the result of the last rating
   let pastShown = PAST_STEP; // past cases in the Cases list: the newest first, more with Show more
 
   const store = {
@@ -187,6 +190,13 @@
 #tmh .tmh-par{display:block;margin:0 0 8px}
 #tmh .tmh-par:last-child{margin-bottom:0}
 #tmh .row{display:flex;gap:6px;flex-wrap:wrap}
+#tmh textarea{width:100%;box-sizing:border-box;min-height:54px;resize:vertical;background:#1e1e1e;border:1px solid #555;color:#fff;padding:6px 7px;border-radius:3px;font:inherit;margin-top:6px}
+#tmh .tmh-stars{display:flex;align-items:center;gap:2px;margin-top:6px}
+#tmh .tmh-star{background:none;border:0;padding:2px;cursor:pointer;color:#888}
+#tmh .tmh-star.on{color:#e8c547}
+#tmh .tmh-star.on svg{fill:currentColor}
+#tmh .tmh-star svg{width:18px;height:18px}
+#tmh .tmh-rv{margin-top:4px;padding-left:8px;border-left:2px solid #444}
 #tmh input{flex:1 1 150px;min-width:0;background:#1e1e1e;border:1px solid #555;color:#fff;padding:6px 7px;border-radius:3px;font:inherit}
 #tmh button.go{background:#4b6f2a;border:1px solid #5f8a36;color:#fff;padding:6px 12px;border-radius:3px;cursor:pointer;font:inherit;font-weight:bold}
 #tmh button.go:disabled{opacity:.5;cursor:default}
@@ -318,7 +328,11 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       : '';
     // Daily clue check: the server reads the Torn data again. Only the owner gets the problems list.
     const clues = state.clueErrors && state.clueErrors.length ? `<div class="mut" style="margin-top:6px">Clue check problems (only you see this): ${state.clueErrors.map(esc).join(' · ')}</div>` : '';
-    return `<div class="sec"><div class="lab">Developer</div><div class="devrow">${btns}</div>${devs}${clues}${devMsg ? `<div class="mut" style="margin-top:4px">${devMsg}</div>` : ''}</div>`;
+    const rated = (state.ratings || [])
+      .map((x) => `<details class="tmh-rd"><summary>${esc(x.title)}: <b>${x.avg}</b> of 5 (${x.n} ${x.n === 1 ? 'rating' : 'ratings'})</summary>${x.list.map((v) => `<div class="tmh-rv">${profileLink(v.player, (v.name || 'Player') + ' [' + v.player + ']')} · ${v.stars} of 5 · ${esc(day(v.at))}${v.text ? `<div>${esc(v.text)}</div>` : ''}</div>`).join('')}</details>`)
+      .join('');
+    const ratings = state.ratings ? `<div class="mut" style="margin-top:8px">Ratings and feedback (only developers see this):${rated || ' none yet.'}</div>` : '';
+    return `<div class="sec"><div class="lab">Developer</div><div class="devrow">${btns}</div>${devs}${clues}${ratings}${devMsg ? `<div class="mut" style="margin-top:4px">${devMsg}</div>` : ''}</div>`;
   }
   function devSwitch() {
     let sw = document.getElementById('tmh-devsw');
@@ -402,7 +416,7 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
   // The clue, the suspect cards, the answer box (or the suspect buttons), and the result of the last answer.
   function stepBox(c, head = true) {
     if (c.status === 'closed') return `<div class="tmh-lab2">Case closed: the solution</div><ol>${c.solution.map((s) => `<li>${esc(s.label)}: <b>${esc(s.answer)}</b></li>`).join('')}</ol>`;
-    if (c.doneAt) return `<div class="ok">Case solved${c.place ? '. Place ' + c.place : ''}.</div>`;
+    if (c.doneAt) return `<div class="ok">Case solved${c.place ? '. Place ' + c.place : ''}.</div>` + rateBox(c);
     const cur = c.current;
     if (cur.locked) return `<div class="mut">${stepHead(c)}</div><div>Next chapter: ${day(cur.opensAt)}. In <b class="tmh-cd" data-t="${cur.opensAt}">${clock(cur.opensAt)}</b></div>`;
     let st = `${head ? `<div class="mut">${stepHead(c)}</div>` : ''}<div class="note">${linked(cur.note)}</div>`;
@@ -413,6 +427,14 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     if (wait) st += `<div class="bad" style="margin-top:4px">More than 5 answers in 1 minute. Wait ${left(c.waitUntil)}.</div>`;
     if (flash) st += `<div style="margin-top:4px">${flash}</div>`;
     return st;
+  }
+  // Rating: after the case is solved, the player can give 1-5 stars and feedback. The player can change it later.
+  function rateBox(c) {
+    const mine = c.rating || null;
+    const sel = rateStars || (mine ? mine.stars : 0);
+    const stars = [1, 2, 3, 4, 5].map((n) => `<button class="tmh-star${n <= sel ? ' on' : ''}" data-act="star" data-v="${n}" title="${n} of 5"${busy ? ' disabled' : ''}>${ICON.star}</button>`).join('');
+    const text = rateText || (mine && !rateStars ? mine.text : '');
+    return `<div style="margin-top:10px"><div class="tmh-lab2">${mine ? "Your rating" : "Rate this case"}</div><div class="tmh-stars">${stars}</div><textarea id="tmh-fb" maxlength="500" placeholder="Feedback (optional)">${esc(text)}</textarea><div class="row" style="margin-top:6px"><button class="go" data-act="rate" data-v="${sel}"${!sel || busy ? ' disabled' : ''}>${mine ? 'Change rating' : 'Send rating'}</button>${rateMsg ? `<span style="margin-left:8px">${rateMsg}</span>` : ''}</div></div>`;
   }
   const playing = (c) => !c.doneAt && c.status !== 'closed';
   // The case state: long text over the story, short text in the title bar (the long text wraps on a phone).
@@ -431,8 +453,8 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
   // The one place that tells how to buy credits (hints and past cases are paid with credits).
   const COPY_TEXT = 'mystery hunt minigame';
   const creditLine = () => `<div class="mut tmh-cred"><div>Purchase credits with Xanax. 1 Xanax = 1 credit.</div><div>Xanax sent to ${who()} with the message <b>"${COPY_TEXT}"</b> counts as a credit purchase. Xanax sent without the message counts as a donation and is greatly appreciated.</div><div class="tmh-copy"><button class="go" data-act="copy">Copy message</button>${copyMsg ? `<span class="ok">${copyMsg}</span>` : ''}</div></div>`;
-  // What each hint gives (the same for all steps).
-  const HINT_WHAT = ['A small push to the right idea', 'The Torn page where the answer is', 'The answer'];
+  // What each hint gives. Hints 1 and 2 can be a place, a number or an idea, thus the labels stay general.
+  const HINT_WHAT = ['A first clue', 'A stronger clue', 'The answer'];
   const credits = (n) => n + (n === 1 ? ' credit' : ' credits');
   const blackBox = (title, inner, right, cls) => `<div class="tmh-box ${cls || ''}"><div class="title-black top-round tmh-tb"><span>${title}</span>${right ? `<span class="tmh-tbr">${right}</span>` : ''}</div><div class="cont bottom-round cont-gray tmh-in">${inner}</div></div>`;
   // Hints: one row for each hint, as the rows of the Missions rewards list.
@@ -485,6 +507,7 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
   const svgI = (d) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const ICON = {
     done: svgI('M4 12.6111L8.92308 17.5L20 6.5'),
+    star: svgI('M12 3L14.78 8.63L21 9.54L16.5 13.93L17.56 20.12L12 17.2L6.44 20.12L7.5 13.93L3 9.54L9.22 8.63L12 3Z'),
     now: svgI('M15.7955 15.8111L21 21M18 10.5C18 14.6421 14.6421 18 10.5 18C6.35786 18 3 14.6421 3 10.5C3 6.35786 6.35786 3 10.5 3C14.6421 3 18 6.35786 18 10.5Z'),
     medal: svgI('M15.9201 12.8959L19.2583 8.89003C19.533 8.5604 19.6704 8.39557 19.7681 8.21065C19.8548 8.0466 19.9183 7.87128 19.9567 7.68973C20 7.48508 20 7.27053 20 6.84144V6.2C20 5.07989 20 4.51984 19.782 4.09202C19.5903 3.71569 19.2843 3.40973 18.908 3.21799C18.4802 3 17.9201 3 16.8 3H7.2C6.0799 3 5.51984 3 5.09202 3.21799C4.71569 3.40973 4.40973 3.71569 4.21799 4.09202C4 4.51984 4 5.07989 4 6.2V6.84144C4 7.27053 4 7.48508 4.04328 7.68973C4.08168 7.87128 4.14515 8.0466 4.23188 8.21065C4.32964 8.39557 4.467 8.5604 4.74169 8.89003L8.07995 12.8959M13.4009 11.1989L19.3668 3.53988M10.5991 11.1989L4.6394 3.53414M6.55673 6H17.4505M17 16C17 18.7614 14.7614 21 12 21C9.23858 21 7 18.7614 7 16C7 13.2386 9.23858 11 12 11C14.7614 11 17 13.2386 17 16Z'),
     close: svgI('M6 6L18 18M18 6L6 18'),
@@ -631,6 +654,9 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     const idBox = document.getElementById('tmh-devid');
     const idKeep = idBox ? idBox.value : '';
     const idHad = idBox && document.activeElement === idBox;
+    const fb = document.getElementById('tmh-fb');
+    if (fb) rateText = fb.value;
+    const fbHad = fb && document.activeElement === fb;
     let b = '';
     if (!store.get(KEY, '')) b = keyBox(err);
     else if (!state) b = err ? `<div class="bad">${esc(err)}</div><div class="sec mut" style="margin-top:6px"><a href="#" data-act="newkey">Change key</a> · <a href="#" data-act="delkey">Remove key</a></div>` : '<div class="mut">Loading...</div>';
@@ -648,6 +674,8 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     if (d && idKeep && !devClear) d.value = idKeep;
     devClear = false;
     if (d && idHad) d.focus({ preventScroll: true });
+    const f2 = document.getElementById('tmh-fb');
+    if (f2 && fbHad) f2.focus({ preventScroll: true });
     const t = document.getElementById('tmh-ans');
     if (t && keep) t.value = keep;
     if (t && !t.disabled && (had || ansFocus)) {
@@ -706,6 +734,13 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       pastShown += PAST_STEP;
       return render();
     }
+    if (what === 'star') {
+      const fb = document.getElementById('tmh-fb');
+      if (fb) rateText = fb.value;
+      rateStars = Number(val) || 0;
+      rateMsg = '';
+      return render();
+    }
     if (what === 'hist') {
       histOpen = !histOpen;
       render();
@@ -739,6 +774,9 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       replay = what === 'play' ? val || '' : '';
       store.set('tmh.replay', replay);
       flash = '';
+      rateStars = 0;
+      rateText = '';
+      rateMsg = '';
       state = null;
       cached();
       render();
@@ -765,10 +803,11 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       return refresh();
     }
     busy = true;
+    let r = null; // the server answers each action with the new state: no second request
     try {
       if (what === 'owner') {
         const v = (document.getElementById('tmh-owner').value || '').trim();
-        const r = await http('POST', '/owner', { key: v });
+        r = await http('POST', '/owner', { key: v });
         err = r.error || '';
       } else if (what === 'dev' || what === 'adddev' || what === 'deldev') {
         const body = what === 'dev' ? { act: val, case: replay } : { act: what, player: what === 'adddev' ? (document.getElementById('tmh-devid').value || '').trim() : val };
@@ -781,20 +820,27 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
         if (r.state && !r.state.error) return show(r.state); // the server sends the new state with the answer
         return refresh();
       } else if (what === 'unlock') {
-        const r = await http('POST', '/unlock', { case: val });
+        render();
+        r = await http('POST', '/unlock', { case: val });
         caseMsg = r.error ? bad(r.error) : '';
         if (!r.error) {
           busy = false;
           return act('play', val); // open the bought case at once
         }
       } else if (what === 'buy') {
-        const r = await http('POST', '/hint', { case: replay });
+        const c = state && state.case;
+        const tier = c && c.nextHint ? c.nextHint.tier : 0;
+        if (!tier) return;
+        flash = `<span class="mut">Opening hint ${tier}...</span>`;
+        render(); // the Buy button greys out at once: a second press cannot buy a second hint
+        r = await http('POST', '/hint', { case: replay, tier });
         flash = r.error ? bad(r.error) : good(`Hint ${r.tier} is open.`);
       } else if (what === 'answer' || what === 'pick') {
         ansFocus = what === 'answer'; // after Send or Enter, the cursor goes back into the answer box
         const v = what === 'pick' ? val : (document.getElementById('tmh-ans').value || '').trim();
         if (!v) return;
-        const r = await http('POST', '/answer', { answer: v, case: replay });
+        render(); // Send greys out at once
+        r = await http('POST', '/answer', { answer: v, case: replay });
         if (r.error) flash = bad(r.error);
         else if (r.wait) flash = '';
         else if (r.correct) {
@@ -802,10 +848,21 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
           const a = document.getElementById('tmh-ans');
           if (a) a.value = '';
         } else flash = bad(`Not correct: "${v}".`);
+      } else if (what === 'rate') {
+        const box = document.getElementById('tmh-fb');
+        rateMsg = '<span class="mut">Sending...</span>';
+        render();
+        r = await http('POST', '/rate', { case: replay, stars: Number(val), text: box ? box.value : rateText });
+        rateMsg = r.error ? bad(r.error) : good(r.done || 'Thank you.');
+        if (!r.error) {
+          rateText = '';
+          rateStars = 0;
+        }
       }
     } finally {
       busy = false;
     }
+    if (r && r.state && !r.state.error) return show(r.state);
     await refresh();
   }
 
