@@ -4,15 +4,16 @@
 </center>
 <h2>How it plays</h2>
 <ul>
-<li><b>Home page:</b> the case of this week, the date of the next case, a free demo case and the closed cases. Click a case to play it.</li>
+<li><b>Layout:</b> the page opens on the last case that you played, on any device. The same layout on PC, phone and Torn PDA: the case picture and story, the current step, the chapters, the hints, the leaderboard and the list of cases.</li>
 <li><b>1 new case each week, from Monday 00:00 TCT, open 6 days.</b> The story uses your own name, property, faction and job.</li>
 <li><b>5 chapters, 1 opens each day at 00:00 TCT.</b> Each chapter has 2 steps. Late? Open chapters stay open until the case closes.</li>
 <li><b>Clues are on public Torn pages</b> that you open yourself.</li>
 <li><b>Unlimited answers.</b> More than 5 answers in 1 minute: wait 1 minute.</li>
-<li><b>Hints:</b> Hint 1 costs 1x Xanax (a small push), Hint 2 costs 2x Xanax (the Torn page), Hint 3 costs 3x Xanax (the answer). Send Xanax to <a href="https://www.torn.com/profiles.php?XID=2805199">KamiRen</a> with the message <b>mystery hunt minigame</b> (not case sensitive): 1 Xanax = 1 hint credit, approximately 5 minutes later. Buy each hint with the Buy button. Credit that you do not spend stays for later steps. Without a message, the transaction is a gift.</li>
+<li><b>Credits:</b> purchase credits with Xanax: 1 Xanax = 1 credit. Xanax sent to <a href="https://www.torn.com/profiles.php?XID=2805199">KamiRen</a> with the message <b>mystery hunt minigame</b> (not case sensitive) counts as a credit purchase, approximately 5 minutes later. Xanax sent without the message counts as a donation.</li>
+<li><b>Hints:</b> Hint 1 costs 1 credit (a small push), Hint 2 costs 2 credits (the Torn page), Hint 3 costs 3 credits (the answer). Buy each hint with the Buy button. Credits that you do not spend stay for later.</li>
 <li><b>Demo case:</b> always open, all chapters open, free hints, no leaderboard.</li>
 <li><b>Leaderboard</b> by finish time. The solution shows when the case closes.</li>
-<li><b>Closed cases:</b> send $2m to KamiRen with the text <b>minigame case N</b> to replay case N, with all chapters open. Replays are not on the leaderboard.</li>
+<li><b>Past cases:</b> buy a past case for 3 credits with its Buy button. All chapters open. Replays are not on the leaderboard.</li>
 </ul>
 <h2>Start</h2>
 <ul>
