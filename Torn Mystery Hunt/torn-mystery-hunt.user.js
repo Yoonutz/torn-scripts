@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.45
+// @version      1.0.46
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.45';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.46';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -37,6 +37,8 @@
   let copyMsg = ''; // the note after the Copy message button
   let caseMsg = ''; // the result of a past case purchase
   let zoom = ''; // id of the case picture shown larger
+  let home = false; // the Home page (welcome) is on screen, not a case
+  let keyNew = false; // the player saved a key in this page and the server did not answer yet
   let picked = false; // true after the first /state: then the page asks for the case on screen
   let devMsg = ''; // the result of the last developer action
   let rateStars = 0; // the stars that the player selected, before Send
@@ -165,6 +167,7 @@
 #tmh .off{opacity:.45}
 .tmh-devsw{float:right;cursor:pointer;font-size:12px;line-height:24px;color:#9a9a9a}
 .tmh-devsw b{color:#8fc45a}
+#tmh-home{float:right;margin-left:14px;font-size:12px;line-height:24px;color:#7fb0e6;text-decoration:none;cursor:pointer}
 #tmh .devrow{display:flex;gap:6px;flex-wrap:wrap}
 #tmh .tmh-lbw{border-radius:5px;overflow:hidden;background:#333;box-shadow:0 1px 3px rgba(0,0,0,.5);color:#ddd}
 #tmh .tmh-lbh{background:linear-gradient(#555,#333);color:#fff;font-weight:bold;padding:0 10px;line-height:30px;border-bottom:1px solid #222}
@@ -222,6 +225,12 @@
 #tmh .tmh-main{flex:1;min-width:0}
 #tmh .tmh-hr{scroll-margin-top:60px;border:0;border-top:1px solid rgba(128,128,128,.35);margin:8px 0}
 #tmh .tmh-lab2{font-weight:bold;margin-bottom:4px}
+#tmh .tmh-hi1{display:block;font-size:18px;line-height:22px;margin-bottom:8px;color:#fff}
+#tmh .tmh-in .tmh-home ol{list-style:decimal;margin:0 0 0 18px;padding:0}
+#tmh .tmh-home li{margin:0 0 4px;line-height:1.4}
+#tmh .tmh-in .tmh-go{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#tmh .tmh-kf{display:grid;grid-template-columns:90px 1fr;gap:10px;padding:6px 0;line-height:1.4;border-bottom:1px solid rgba(128,128,128,.25)}
+#tmh .tmh-kf:last-child{border-bottom:0}
 #tmh .tmh-seg{min-width:0}
 #tmh .tmh-seg svg{display:block;overflow:visible}
 #tmh .tmh-seg rect{fill:#3a3a3a;stroke:#111}
@@ -401,6 +410,29 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       host.insertBefore(sw, host.firstChild);
     }
     sw.innerHTML = 'Developer mode: ' + (store.get('tmh.dev', false) ? '<b>ON</b>' : 'OFF');
+  }
+
+  // The Home link, at the right of the page title. Hidden on the Home page.
+  function homeLink() {
+    const old = document.getElementById('tmh-home');
+    const host = document.querySelector('#tmh-page .content-title');
+    if (!state || home || !host) {
+      if (old) old.remove();
+      return;
+    }
+    if (old) return;
+    const a = document.createElement('a');
+    a.id = 'tmh-home';
+    a.href = HASH;
+    a.textContent = 'Home';
+    a.addEventListener('click', (e) => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+      e.preventDefault();
+      home = true;
+      render();
+      scrollTo(0, 0);
+    });
+    host.insertBefore(a, host.firstChild);
   }
 
   // ---- Game page: "Story first", the same layout on PC, phone and Torn PDA.
@@ -701,6 +733,31 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     if (items.length) h += blackBox('Cases', caseList(items, replay, !hints));
     return h;
   }
+  // The Home page: the welcome text, what to do and the key facts. It shows one time after the first key, until the player starts a case.
+  function homeView() {
+    const c = state.case;
+    const live = state.live && state.live.status === 'open' ? state.live : null;
+    const go = [];
+    if (c && c.step && !c.doneAt) go.push([replay, 'Continue: ' + c.title]);
+    if (live && !live.doneAt && !go.some(([id]) => id === '')) go.push(['', (live.step ? 'Continue: ' : 'Start: ') + live.title]);
+    if (state.demo && !go.some(([id]) => id === 'demo')) go.push(['demo', 'Try the demo case']);
+    const p = state.prices || [1, 2, 3];
+    const facts = [
+      ['New case', 'Each Monday at 00:00 TCT. A case stays open for 6 days.'],
+      ['Chapters', 'They open day by day, at 00:00 TCT. An open chapter stays open until the case closes.'],
+      ['Answers', 'As many as you want. After 5 answers in 1 minute, wait 1 minute.'],
+      ['Hints', `3 for each question. They cost ${p[0]}, ${p[1]} and ${p[2]} credits. 1 Xanax = 1 credit.`],
+      ['Past cases', `${credits(state.unlockXanax || 3)} for each case. All chapters are open.`],
+      ['Demo case', 'Free and always open. Its hints are free too.'],
+    ];
+    const hello = `<div class="tmh-home"><div class="tmh-top">${caseImg({ id: 'demo' })}<div class="tmh-main"><b class="tmh-hi1">Hello, ${esc(state.player ? state.player.name : 'detective')}.</b>
+<span class="tmh-par">This is a journey through the dark streets of Torn City. A guard sleeps until noon, and the safe stands open. A parcel leaves the depot and does not arrive. The police have no time for one more case.</span>
+<span class="tmh-par">Thus, the case is yours. From today, you are the detective. Each case is a story, and you are in it. The stories use your name, property, faction and job.</span>
+<span class="tmh-par">The clues are on the Torn pages that you open each day. Follow them, and close the case before it closes on you.</span></div></div><hr class="tmh-hr">
+<div class="tmh-lab2">What you do</div><ol><li>Read the story and the question.</li><li>Find the answer on a Torn page, for example a shop or an item.</li><li>Type the answer. If it is correct, the story continues.</li><li>Solve all chapters before the case closes. The leaderboard shows your finish time.</li></ol>
+<div class="tmh-go">${go.map(([id, label]) => `<button class="go" data-act="play" data-v="${esc(id)}">${esc(label)}</button>`).join('')}</div></div>`;
+    return blackBox('Welcome', hello) + blackBox('Key facts', facts.map(([k, v]) => `<div class="tmh-kf"><b>${k}</b><span>${v}</span></div>`).join(''));
+  }
   function gameView() {
     const c = state.case;
     if (!c) return infoMsg(state.next ? `No open case. Next case: <b>${esc(state.next.title)}</b>, ${day(state.next.start)}.` : 'No open case.') + blackBox('Cases', caseList(caseItems(), undefined, true));
@@ -814,12 +871,13 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     else {
       if (state.dev && store.get('tmh.dev', false)) b += devBox();
       if (state.owner && !state.ownerReady) b += ownerBox();
-      b += gameView();
+      b += home ? homeView() : gameView();
       if (err) b += `<div class="bad">${esc(err)}</div>`;
       b += `<div class="mut">Key saved. <a href="#" data-act="newkey">Change key</a> · <a href="#" data-act="delkey">Remove key</a> · v${esc(VER)}</div>`;
     }
     p.innerHTML = `<div class="h"><span class="tmh-ico">${ICON.now}</span> <span>Mystery Hunt${state && state.player ? ' · ' + esc(state.player.name) : ''}</span><button class="x" data-act="close" title="Close">${ICON.close}</button></div><div class="b">${b}</div>${zoomBox()}`;
     if (p.classList.contains('pg')) tornLook(p);
+    homeLink();
     devSwitch();
     caseScroll(menuY);
     const q2 = document.getElementById('tmh-q');
@@ -859,6 +917,9 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       if (!picked) {
         // The first answer has no case: open the last case of the player (on any device), else this week, else the demo.
         picked = true;
+        // The first key of a player who did not play before: the Home page shows until the player starts a case.
+        if (keyNew && !r.resume) store.set('tmh.home', (home = true));
+        keyNew = false;
         replay = r.resume ? r.resume.id || '' : r.live && r.live.status === 'open' ? '' : r.demo ? 'demo' : '';
         store.set('tmh.replay', replay);
         return refresh();
@@ -944,6 +1005,8 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     }
     if (what === 'play' || what === 'live') {
       picked = true;
+      home = false;
+      store.set('tmh.home', false);
       replay = what === 'play' ? val || '' : '';
       store.set('tmh.replay', replay);
       flash = '';
@@ -973,6 +1036,8 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       }
       store.set(KEY, v);
       err = '';
+      keyNew = true;
+      picked = false; // the server tells which case this player opened last
       return refresh();
     }
     busy = true;
@@ -1071,6 +1136,7 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     if (on) {
       replay = store.get('tmh.replay', '');
       picked = false;
+      home = store.get('tmh.home', false);
       cached();
     }
     render();

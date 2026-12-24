@@ -9,7 +9,7 @@
 <li><b>Layout:</b> the page opens on the last case that you played, on any device. The same layout on PC, phone and Torn PDA: one card with the chapters, the picture, the full story up to now and the current step (click a chapter to go to its part of the story), then the hints, the leaderboard and the list of cases.</li>
 <li><b>Find a case:</b> search by name, filter by progress, date, purchase and rating, and sort the list.</li>
 <li><b>1 new case each week, from Monday 00:00 TCT, open 6 days.</b> The story uses your own name, property, faction and job.</li>
-<li><b>5 chapters, 1 opens each day at 00:00 TCT.</b> Each chapter has 2 steps. Late? Open chapters stay open until the case closes.</li>
+<li><b>3 to 7 chapters.</b> They open during the first 5 days, at 00:00 TCT. Late? Open chapters stay open until the case closes.</li>
 <li><b>Clues are on public Torn pages</b> that you open yourself.</li>
 <li><b>Unlimited answers.</b> More than 5 answers in 1 minute: wait 1 minute.</li>
 <li><b>Credits:</b> purchase credits with Xanax: 1 Xanax = 1 credit. Xanax sent to <a href="https://www.torn.com/profiles.php?XID=2805199">KamiRen</a> with the message <b>mystery hunt minigame</b> (not case sensitive) counts as a credit purchase, approximately 5 minutes later. Xanax sent without the message counts as a donation.</li>
@@ -23,6 +23,7 @@
 <ul>
 <li>Click <b>Mystery Hunt</b> in the new <b>Minigames</b> section of the left Torn sidebar.</li>
 <li>Put a <b>Public</b> API key in the panel (<a href="https://www.torn.com/preferences.php#tab=api">make one here</a>).</li>
+<li>The <b>Home</b> page tells you what to do. Start the case of this week or try the demo case. The <b>Home</b> link at the top right opens the page again.</li>
 </ul>
 <details>
 <summary><b>API key use (Torn API ToS)</b></summary>
