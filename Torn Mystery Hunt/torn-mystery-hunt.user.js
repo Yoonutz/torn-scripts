@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.39
+// @version      1.0.40
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -47,6 +47,7 @@
   let rateText = ''; // the feedback text, kept when the panel is built again
   let rateMsg = ''; // the result of the last rating
   let pastShown = PAST_STEP; // past cases in the Cases list: the newest first, more with Show more
+  let futShown = PAST_STEP; // Developer mode: cases that open later, the first to open first
 
   const store = {
     get(k, d) {
@@ -301,14 +302,22 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
 
   // Leaderboard in the look of Torn's "Racing Leaderboards": a title bar, then Position | Player | Finished.
   // Places 1-5, then "...", the player's own place, "...", and the last place. Finish time in TCT only.
+  // Developer mode: 10 sample players join the board, so that the developer sees a full board. Only on screen.
+  const MOCK = ['Shadowfax', 'NightOwl', 'RustyNail', 'CopperFox', 'SilentBob', 'IronLily', 'GreyHood', 'LuckyStrike', 'NeonRaven', 'QuietStorm'];
+  function mockBoard(c, b) {
+    if (!(state && state.dev && store.get('tmh.dev', false))) return b;
+    const t0 = c.start || Date.now() - 86400e3;
+    const mock = MOCK.map((name, i) => ({ id: -(i + 1), name, at: t0 + (i + 1) * 3 * 3600e3 + i * 7 * 60e3, mock: true }));
+    return [...b, ...mock].sort((x, y) => x.at - y.at);
+  }
   function boardBox(c) {
-    const b = c.board || [];
+    const b = mockBoard(c, c.board || []);
     const me = state && state.player ? String(state.player.id) : '';
     const medal = ['#e8b923', '#c0c0c0', '#cd7f32'].map((c) => `<span class="tmh-ico" style="color:${c}">${ICON.medal}</span>`); // gold, silver, bronze
     const mine = b.findIndex((x) => String(x.id) === me);
     const show = [...new Set([0, 1, 2, 3, 4, mine, b.length - 1])].filter((i) => i >= 0 && i < b.length).sort((x, y) => x - y);
     const row = (x, i) =>
-      `<tr${String(x.id) === me ? ' class="me"' : ''}><td>#${i + 1}${medal[i] ? ' ' + medal[i] : ''}</td><td>${profileLink(x.id, x.name || x.id)}${x.dev ? ' <span class="mut">(developer test, only you see this row)</span>' : ''}</td><td>${tct(x.at)}</td></tr>`;
+      `<tr${String(x.id) === me ? ' class="me"' : ''}><td>#${i + 1}${medal[i] ? ' ' + medal[i] : ''}</td><td>${x.mock ? `<b>${esc(x.name)}</b> <span class="mut">(sample, only developers see this row)</span>` : profileLink(x.id, x.name || x.id)}${x.dev ? ' <span class="mut">(developer test, only you see this row)</span>' : ''}</td><td>${tct(x.at)}</td></tr>`;
     let rows = '';
     show.forEach((i, k) => {
       if (k && i > show[k - 1] + 1) rows += '<tr class="gap"><td>...</td><td></td><td></td></tr>';
@@ -385,10 +394,13 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
   // All cases in one list: demo, past cases, this week, the next case.
   function caseItems() {
     const a = [];
+    // Developer mode: all cases are open to play (past cases without a purchase, cases that open later).
+    const dev = !!(state.dev && store.get('tmh.dev', false) && state.future);
     if (state.demo) a.push({ id: 'demo', title: state.demo.title, sub: 'Demo · free', x: state.demo });
-    (state.past || []).forEach((p) => a.push({ id: p.id, no: p.no, title: p.title, sub: p.unlocked ? (p.unlockedAt ? 'Purchased, ' + shortDate(p.unlockedAt) : 'Purchased') : `Past · ${credits(state.unlockXanax || 3)}`, lock: !p.unlocked, x: p }));
+    (state.past || []).forEach((p) => a.push({ id: p.id, no: p.no, title: p.title, sub: p.unlocked ? (p.unlockedAt ? 'Purchased, ' + shortDate(p.unlockedAt) : 'Purchased') : dev ? 'Past · developer access' : `Past · ${credits(state.unlockXanax || 3)}`, lock: !p.unlocked && !dev, x: p }));
     if (state.live) a.push({ id: '', title: state.live.title, sub: state.live.status === 'open' ? 'This week · closes ' + day(state.live.closes) : 'Closed', x: state.live });
-    if (state.next) a.push({ id: null, pic: state.next.id, title: state.next.title, sub: 'Opens ' + shortDate(state.next.start), lock: true, soon: state.next.start });
+    if (dev) state.future.forEach((f) => a.push({ id: f.id, no: f.no, title: f.title, sub: 'Opens ' + shortDate(f.start) + ' · developer access', fut: true, x: f }));
+    else if (state.next) a.push({ id: null, pic: state.next.id, title: state.next.title, sub: 'Opens ' + shortDate(state.next.start), lock: true, soon: state.next.start });
     return a;
   }
   const segs = (done, n, now) => Array.from({ length: n }, (_, i) => `<i class="${i < done ? 'd' : i === now ? 'n' : ''}"></i>`).join('');
@@ -490,15 +502,23 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       return `<div class="tmh-cl${cur ? ' cur' : ''}${it.lock ? ' off' : ''}"${go ? ` data-act="play" data-v="${esc(it.id)}"` : ''}><span class="tmh-ci"${icon}>${mark}</span><div class="tmh-cn"><b>${esc(it.title)}</b><div class="tmh-cs">${esc(it.sub)}</div></div><div class="tmh-seg">${segs(x.step || 0, x.total || 10, cur && !x.doneAt ? x.step || 0 : -1)}</div>${it.lock && it.id ? `<span class="tmh-cc"><button class="go" data-act="unlock" data-v="${esc(it.id)}"${busy || (state.balance || 0) < (state.unlockXanax || 3) ? ' disabled' : ''}>Buy</button></span>` : `<span class="tmh-cc">${x.step || 0}/${x.total || 10}</span>`}</div>`;
     };
     // Only a few past cases at a time: fewer rows and fewer pictures to load. The case on screen always shows.
-    const past = items.filter((it) => it.no && it.id !== 'demo');
-    const hidden = past.filter((it, i) => i >= pastShown && it.id !== onScreen);
-    const lastShown = past.filter((it) => !hidden.includes(it)).pop();
+    // Developer mode also lists the cases that open later: the same Show more steps.
+    const groups = [
+      { list: items.filter((it) => it.no && it.id !== 'demo' && !it.fut), shown: pastShown, word: 'past', v: 'past' },
+      { list: items.filter((it) => it.fut), shown: futShown, word: 'later', v: 'fut' },
+    ].map((g) => {
+      const hidden = g.list.filter((it, i) => i >= g.shown && it.id !== onScreen);
+      return { ...g, hidden, last: g.list.filter((it) => !hidden.includes(it)).pop() };
+    });
     let rows = '';
     items.forEach((it) => {
-      if (hidden.includes(it)) return;
+      if (groups.some((g) => g.hidden.includes(it))) return;
       rows += row(it);
-      if (it === lastShown && hidden.length)
-        rows += `<div class="tmh-cl tmh-more"><span></span><div class="tmh-cs">${hidden.length} more past ${hidden.length === 1 ? 'case' : 'cases'}</div><span class="tmh-cc"><button class="go" data-act="more">Show more</button></span></div>`;
+      groups.forEach((g) => {
+        const n = g.hidden.length;
+        if (it === g.last && n)
+          rows += `<div class="tmh-cl tmh-more"><span></span><div class="tmh-cs">${g.v === 'past' ? `${n} more past ${n === 1 ? 'case' : 'cases'}` : `${n} more ${n === 1 ? 'case opens' : 'cases open'} later`}</div><span class="tmh-cc"><button class="go" data-act="more" data-v="${g.v}">Show more</button></span></div>`;
+      });
     });
     const msg = caseMsg ? `<div style="margin-top:8px">${caseMsg}</div>` : '';
     return `<div class="tmh-lst">${rows}</div>${msg}${withCredits ? `<div style="margin-top:18px">${creditLine()}</div>` : ''}`;
@@ -731,7 +751,8 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       return render();
     }
     if (what === 'more') {
-      pastShown += PAST_STEP;
+      if (val === 'fut') futShown += PAST_STEP;
+      else pastShown += PAST_STEP;
       return render();
     }
     if (what === 'star') {

@@ -206,6 +206,7 @@ big.case.board = Array.from({ length: 20 }, (_, i) => ({ id: i === 11 ? 123 : 10
 }
 const devState = clone(base);
 devState.dev = [{ act: 'hint', label: 'Open the next hint (free)' }];
+devState.future = [3, 4, 5, 6, 7].map((n) => ({ id: 'c00' + n, no: n, title: 'Later ' + n, start: now + n * 7 * 86400e3, step: 0, total: 10, doneAt: null }));
 devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, list: [{ player: 77, name: 'Alex', stars: 5, text: 'Great', at: now - 3600e3 }, { player: 78, name: 'Bo', stars: 4, text: '', at: now - 7200e3 }] }];
 {
   const { browser, page, urls } = await open(1280, devState);
@@ -216,7 +217,13 @@ devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, l
   await page.waitForTimeout(300);
   check(urls.some((u) => u.includes('/dev') && u.includes('"act":"hint"')), 'dev button did not call /dev');
   const dt = await page.textContent('#tmh');
+  check((await page.locator('#tmh .tmh-lb tbody tr').count()) >= 7 && dt.includes('(sample, only developers see this row)'), 'dev sample players on the board');
   check(dt.includes('Ratings and feedback') && dt.includes('The Sleeping Guard: 4.5 of 5 (2 ratings)'), 'dev ratings list');
+  // Developer mode: all cases open. The unbought past case has no Buy, the later cases are playable rows, 3 at first.
+  check(!(await page.$('#tmh [data-act="unlock"][data-v="c001"]')) && !!(await page.$('#tmh .tmh-cl[data-act="play"][data-v="c001"]')), 'dev: past case without Buy');
+  check((await page.locator('#tmh .tmh-cl[data-act="play"][data-v^="c00"]').count()) >= 5 && dt.includes('Later 3') && !dt.includes('Later 6') && dt.includes('2 more cases open later'), 'dev: later cases listed, 3 at first');
+  await page.click('#tmh [data-act="more"][data-v="fut"]');
+  check((await page.textContent('#tmh')).includes('Later 7'), 'dev: Show more for later cases');
   await page.click("#tmh .tmh-rd summary");
   check((await page.textContent('#tmh')).includes('Great'), 'dev feedback text');
   await browser.close();
@@ -225,6 +232,7 @@ devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, l
   const { browser, page } = await open(1280, base);
   await page.waitForSelector('#tmh .tmh-top');
   check(!(await page.$('#tmh-devsw')), 'dev switch shows for a normal player');
+  check(!(await page.textContent('#tmh')).includes('(sample'), 'sample players show for a normal player');
   await page.click('#tmh [data-act="delkey"]');
   check((await page.textContent('#tmh')).includes('Key removed.') && !!(await page.$('#tmh-key')), 'Remove key');
   await browser.close();
