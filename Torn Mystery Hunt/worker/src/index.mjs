@@ -142,6 +142,9 @@ async function pick(env, me, now, want) {
   if (want && caseNo(want)) {
     const r = parseRow(await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(want).first());
     if (r && caseClock(r.start, now).status === "closed" && (await unlocked(env, r.id, me.id))) return { cur: r, next, replay: true, live: cur };
+    // Developers (owner + testers) can play each case, also a closed case that they did not buy and a case that opens later.
+    // They play it as a replay: all chapters open, not on the public leaderboard.
+    if (r && (!cur || r.id !== cur.id) && (await isDev(env, me.id))) return { cur: r, next, replay: true, live: cur, devCase: true };
   }
   return { cur, next, replay: false, live: cur };
 }
@@ -164,6 +167,17 @@ async function summary(env, c, me, now) {
 }
 
 // Closed public cases, newest first, with the player's unlock state.
+// Developers only: all cases that open later, with the developer's progress.
+async function futureList(env, me, now) {
+  const r = await env.DB.prepare("SELECT id, start, json_extract(data, '$.title') AS title FROM cases WHERE start > ? ORDER BY start ASC LIMIT 100").bind(now).all();
+  const rows = (r.results || []).filter((x) => caseNo(x.id));
+  const pr = await env.DB.prepare("SELECT case_id, step, done_at FROM progress WHERE player = ?").bind(me.id).all();
+  const mine = new Map((pr.results || []).map((x) => [x.case_id, x]));
+  const totals = await env.DB.prepare("SELECT c.id, count(*) AS n FROM cases c, json_each(c.data, '$.chapters') ch, json_each(ch.value, '$.steps') WHERE c.start > ? GROUP BY c.id").bind(now).all();
+  const total = new Map((totals.results || []).map((x) => [x.id, x.n]));
+  return rows.map((x) => ({ id: x.id, no: caseNo(x.id), title: x.title, start: x.start, step: (mine.get(x.id) || {}).step || 0, total: total.get(x.id) || 10, doneAt: (mine.get(x.id) || {}).done_at || null }));
+}
+
 async function past(env, me, now) {
   const r = await env.DB.prepare("SELECT id, start, json_extract(data, '$.title') AS title FROM cases WHERE start <= ? ORDER BY start DESC LIMIT 50").bind(now - CASE_DAYS * DAY).all();
   const u = await env.DB.prepare("SELECT case_id, at FROM unlocks WHERE player = ?").bind(me.id).all();
@@ -275,6 +289,7 @@ export async function state(env, me, now, want = "") {
     env.DB.prepare("SELECT case_id FROM active WHERE player = ?").bind(me.id).first(),
     devOn ? ratingsList(env) : undefined,
   ]);
+  const future = devOn ? await futureList(env, me, now) : undefined;
   const out = {
     player: { id: me.id, name: me.name },
     owner: isOwner,
@@ -290,13 +305,14 @@ export async function state(env, me, now, want = "") {
     devs,
     clueErrors: isOwner ? JSON.parse(clueErr || "[]") : undefined,
     ratings, // developers only: ratings and feedback per case
+    future, // developers only: all cases that open later (playable for them)
     past: pastList,
     demo: demoSum,
     live: liveSum,
   };
   if (last) {
     const id = last.case_id;
-    const row = id === "live" ? live : id === DEMO || (await unlocked(env, id, me.id)) ? parseRow(await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(id).first()) : null;
+    const row = id === "live" ? live : id === DEMO || devOn || (await unlocked(env, id, me.id)) ? parseRow(await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(id).first()) : null;
     const sm = await summary(env, row, me, now);
     if (sm && !sm.doneAt) out.resume = { ...sm, id: id === "live" ? "" : id };
   }

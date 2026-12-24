@@ -410,3 +410,31 @@ test("ratings: only a player who solved the case rates it; developers see rating
   assert.equal(o.ratings.length, 1);
   assert.deepEqual({ ...o.ratings[0], list: o.ratings[0].list.map((x) => [x.name, x.stars, x.text]) }, { id: "c1", title: "The Potato Camera", n: 1, avg: 5, list: [["Alex", 5, "Changed my mind"]] });
 });
+
+test("developers can play each case: a past case without a purchase and a case that opens later; players cannot", async () => {
+  const env = { DB: d1(), OWNER: "2805199" };
+  const now = Date.now();
+  const ins = (id, start) => env.DB.raw.prepare("INSERT INTO cases (id, start, data) VALUES (?, ?, ?)").run(id, start, JSON.stringify(CASE));
+  ins("c1", now - 20 * DAY); // closed
+  ins("c2", now - 1000); // this week
+  ins("c3", now + 7 * DAY); // next
+  ins("c4", now + 14 * DAY); // later
+  // A player: no future list, a closed case needs a purchase, a later case stays closed.
+  let s = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.equal(s.future, undefined);
+  assert.equal(s.next.id, "c3");
+  assert.equal((await call(env, "GET", "/state?case=c1", "aaaaaaaaaaaaaaaa")).case.id, "c2");
+  assert.equal((await call(env, "GET", "/state?case=c4", "aaaaaaaaaaaaaaaa")).case.id, "c2");
+  // The owner: all later cases in the list, and each case opens as a replay with all chapters.
+  s = await call(env, "GET", "/state", "oooooooooooooooo");
+  assert.deepEqual(s.future.map((f) => [f.id, f.no, f.step, f.total]), [["c3", 3, 0, 3], ["c4", 4, 0, 3]]);
+  for (const id of ["c1", "c4"]) {
+    const t = await call(env, "GET", "/state?case=" + id, "oooooooooooooooo");
+    assert.equal(t.case.id, id);
+    assert.equal(t.case.status, "replay");
+  }
+  const a = await call(env, "POST", "/answer", "oooooooooooooooo", { case: "c4", answer: "Super Store" });
+  assert.equal(a.correct, true);
+  s = await call(env, "GET", "/state", "oooooooooooooooo");
+  assert.equal(s.future.find((f) => f.id === "c4").step, 1);
+});
