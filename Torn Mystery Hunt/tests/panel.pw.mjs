@@ -219,5 +219,24 @@ devState.dev = [{ act: 'hint', label: 'Open the next hint (free)' }];
   check(nav === 'nav-enemies_list|Mystery Hunt|false', 'mobile row: ' + nav);
   await browser.close();
 }
+{ // Many past cases: the list shows 3, then 3 more for each Show more; only shown rows ask for a picture.
+  const many = clone(base);
+  many.past = Array.from({ length: 8 }, (_, i) => ({ id: 'c1' + i, no: 10 + i, title: 'Past ' + i, start: 1, unlocked: true }));
+  const { browser, page, urls } = await open(1280, many);
+  await page.waitForSelector('#tmh .tmh-top');
+  await page.waitForTimeout(300);
+  const titles = () => page.$$eval('#tmh .tmh-cl:not(.tmh-more) .tmh-cn b', (b) => b.map((x) => x.textContent));
+  let t = await titles();
+  check(t.filter((x) => x.startsWith('Past')).length === 3 && t.includes('The Silent Watcher') && t.includes('The Bitter Gift'), 'first list: ' + t.join(','));
+  check((await page.textContent('#tmh .tmh-more')).includes('5 more past cases'), 'show more row');
+  check(!urls.some((u) => u.includes('pic?id=c15')), 'a hidden row asked for its picture');
+  await page.click('#tmh [data-act="more"]');
+  t = await titles();
+  check(t.filter((x) => x.startsWith('Past')).length === 6, 'after Show more: ' + t.length);
+  await page.click('#tmh [data-act="more"]');
+  check(!(await page.$('#tmh .tmh-more')) && (await titles()).filter((x) => x.startsWith('Past')).length === 8, 'all past cases after 2 clicks');
+  await common(page, 'many-past');
+  await browser.close();
+}
 if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }
 console.log('panel: OK');

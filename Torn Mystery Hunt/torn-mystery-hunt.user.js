@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.37
+// @version      1.0.38
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,10 +18,11 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.37';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.38';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
+  const PAST_STEP = 3; // the Cases list shows 3 past cases, then 3 more for each Show more
   let state = null; // last /state
   let err = '';
   let open = false;
@@ -42,6 +43,7 @@
   let storyOpen = false; // the "Previous story" fold stays open over refreshes
   let picked = false; // true after the first /state: then the page asks for the case on screen
   let devMsg = ''; // the result of the last developer action
+  let pastShown = PAST_STEP; // past cases in the Cases list: the newest first, more with Show more
 
   const store = {
     get(k, d) {
@@ -224,7 +226,8 @@
 #tmh .tmh-cl{display:grid;grid-template-columns:32px minmax(0,190px) 1fr minmax(40px,auto);align-items:center;gap:4px 12px;padding:8px 10px;border-bottom:1px solid #222;cursor:pointer}
 #tmh .tmh-cl:last-child{border-bottom:0}
 #tmh .tmh-cl.cur{background:rgba(255,255,255,.05);cursor:default}
-#tmh .tmh-cl.off{cursor:default}
+#tmh .tmh-cl.off,#tmh .tmh-cl.tmh-more{cursor:default}
+#tmh .tmh-cl.tmh-more{grid-template-columns:32px 1fr auto}
 #tmh .tmh-ci{width:32px;height:32px;border-radius:50%;background:#3a3a3a;display:grid;place-items:center;font-size:13px;position:relative;cursor:zoom-in;background-size:cover;background-position:center;box-shadow:0 0 0 1px #000;color:#bbb}
 #tmh .tmh-cl.off .tmh-ci{filter:brightness(.6)}
 #tmh .tmh-ci i{position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:50%;background:#222;color:#bbb;display:grid;place-items:center;font-style:normal}
@@ -464,8 +467,19 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       const mark = src ? (it.lock ? `<i>${ICON.lock}</i>` : '') : it.lock ? ICON.lock : ICON.now;
       return `<div class="tmh-cl${cur ? ' cur' : ''}${it.lock ? ' off' : ''}"${go ? ` data-act="play" data-v="${esc(it.id)}"` : ''}><span class="tmh-ci"${icon}>${mark}</span><div class="tmh-cn"><b>${esc(it.title)}</b><div class="tmh-cs">${esc(it.sub)}</div></div><div class="tmh-seg">${segs(x.step || 0, x.total || 10, cur && !x.doneAt ? x.step || 0 : -1)}</div>${it.lock && it.id ? `<span class="tmh-cc"><button class="go" data-act="unlock" data-v="${esc(it.id)}"${busy || (state.balance || 0) < (state.unlockXanax || 3) ? ' disabled' : ''}>Buy</button></span>` : `<span class="tmh-cc">${x.step || 0}/${x.total || 10}</span>`}</div>`;
     };
+    // Only a few past cases at a time: fewer rows and fewer pictures to load. The case on screen always shows.
+    const past = items.filter((it) => it.no && it.id !== 'demo');
+    const hidden = past.filter((it, i) => i >= pastShown && it.id !== onScreen);
+    const lastShown = past.filter((it) => !hidden.includes(it)).pop();
+    let rows = '';
+    items.forEach((it) => {
+      if (hidden.includes(it)) return;
+      rows += row(it);
+      if (it === lastShown && hidden.length)
+        rows += `<div class="tmh-cl tmh-more"><span></span><div class="tmh-cs">${hidden.length} more past ${hidden.length === 1 ? 'case' : 'cases'}</div><span class="tmh-cc"><button class="go" data-act="more">Show more</button></span></div>`;
+    });
     const msg = caseMsg ? `<div style="margin-top:8px">${caseMsg}</div>` : '';
-    return `<div class="tmh-lst">${items.map(row).join('')}</div>${msg}${withCredits ? `<div style="margin-top:18px">${creditLine()}</div>` : ''}`;
+    return `<div class="tmh-lst">${rows}</div>${msg}${withCredits ? `<div style="margin-top:18px">${creditLine()}</div>` : ''}`;
   }
   // Line icons: Dazzle Line Icons by Dazzle UI (CC BY 4.0), from SVG Repo (svgrepo.com).
   const svgI = (d) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -686,6 +700,10 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     if (what === 'noop') return;
     if (what === 'zoom' || what === 'unzoom') {
       zoom = what === 'zoom' ? val : '';
+      return render();
+    }
+    if (what === 'more') {
+      pastShown += PAST_STEP;
       return render();
     }
     if (what === 'hist') {
