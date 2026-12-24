@@ -1,6 +1,8 @@
 <p><b>A detective minigame inside Torn.</b> A thief broke into <b>your</b> property. Each day a new clue sends you to a normal Torn page: a city shop, an item text. Type the answer, catch the thief and get on the leaderboard.</p>
 <center>
-<a href="https://raw.githubusercontent.com/Yoonutz/torn-scripts/main/Torn%20Mystery%20Hunt/preview.png"><img src="https://raw.githubusercontent.com/Yoonutz/torn-scripts/main/Torn%20Mystery%20Hunt/preview.png" alt="Mystery Hunt page: case, story, chapters, hints and leaderboard" width="340"></a>
+<a href="https://raw.githubusercontent.com/Yoonutz/torn-scripts/main/Torn%20Mystery%20Hunt/preview.png?v=1.0.40"><img src="https://raw.githubusercontent.com/Yoonutz/torn-scripts/main/Torn%20Mystery%20Hunt/preview.png?v=1.0.40" alt="Mystery Hunt page: case, story, chapters, hints and list of cases" width="340"></a>
+<a href="https://raw.githubusercontent.com/Yoonutz/torn-scripts/main/Torn%20Mystery%20Hunt/button.png?v=1.0.40"><img src="https://raw.githubusercontent.com/Yoonutz/torn-scripts/main/Torn%20Mystery%20Hunt/button.png?v=1.0.40" alt="The Mystery Hunt button in the Torn sidebar, under Lists > Minigames" width="210"></a>
+<br><i>Open the game with <b>Mystery Hunt</b> in the Torn sidebar, below Lists (section Minigames).</i>
 </center>
 <h2>How it plays</h2>
 <ul>
