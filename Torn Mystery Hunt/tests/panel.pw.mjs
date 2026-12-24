@@ -103,16 +103,19 @@ async function common(page, name) {
   const tabs = await page.$$eval('#tmh .tmh-ch', (l) => l.map((x) => x.querySelector('b').textContent + ':' + x.querySelector('small').textContent + (x.disabled ? ':off' : '')));
   check(tabs.join('|') === 'The Shelf:2/2 steps|The Tool:0/2 steps|Chapter 3:Locked:off|Chapter 4:Locked:off|Chapter 5:Locked:off', 'chapter tabs: ' + tabs.join('|'));
   check((await page.$$eval('#tmh .tmh-ch', (l) => new Set(l.map((x) => x.getBoundingClientRect().top)).size)) === 1, 'chapter tabs are not on one row');
+  // The full story: the start, then each chapter title with its parts. No step titles in it.
+  const story = await page.$$eval('#tmh .tmh-story > *', (l) => l.map((x) => x.textContent).join('|'));
+  check(story === 'Alex, a thief broke in.|Chapter 1: The Shelf|Chapter one story.|Chapter two story.', 'full story: ' + story);
+  await page.setViewportSize({ width: 1280, height: 300 });
+  const top = (q) => page.evaluate((x) => Math.round(document.querySelector(x).getBoundingClientRect().top), q);
+  await page.evaluate(() => scrollTo(0, 0));
   await page.click('#tmh [data-act="ch"][data-v="1"]');
-  const one = await page.textContent('#tmh .tmh-story');
-  check(one.includes('Chapter 1: The Shelf') && one.includes('The receipt') && one.includes('Chapter one story.'), 'story of chapter 1: ' + one);
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await page.waitForTimeout(100);
-  check((await page.locator('#tmh .tmh-ch.sel').count()) === 1, 'the selected chapter closes after a rebuild');
+  await page.waitForTimeout(700);
+  check(Math.abs((await top('#tmh .tmh-chh')) - 60) < 3, 'a chapter tab does not go to its story: ' + (await top('#tmh .tmh-chh')));
   await page.click('#tmh [data-act="ch"][data-v="2"]');
-  check((await page.textContent('#tmh .tmh-story')).includes('Current step') && !!(await page.$('#tmh-ans')), 'chapter 2: current step');
-  await page.click('#tmh .tmh-story [data-act="ch"]');
-  check(!(await page.$('#tmh .tmh-ch.sel')) && !(await page.textContent('#tmh .tmh-story')).includes('Chapter 1:'), 'Newest part');
+  await page.waitForTimeout(700);
+  check(Math.abs((await top('#tmh .tmh-hr')) - 60) < 3, 'a chapter with no story does not go to its question: ' + (await top('#tmh .tmh-hr')));
+  await page.setViewportSize({ width: 1280, height: 900 });
   check(await page.evaluate(() => [...document.querySelectorAll('#tmh .note a')].some((x) => x.textContent === 'Super Store')), 'Super Store link');
   const lb = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tr')].map((r) => [...r.children].map((c) => c.textContent.trim())));
   check(lb[0].join('|') === 'Position|Player|Finished' && lb[2][1] === 'Watson', 'leaderboard');
@@ -183,12 +186,12 @@ for (const w of [1280, 390]) {
   await browser.close();
 }
 const solved = clone(base);
-Object.assign(solved.case, { doneAt: now - 60e3, step: 10, current: null, chapters: [1, 2, 3, 4, 5].map((i) => ({ title: 'Title ' + i, steps: ['Sub ' + i + 'a', 'Sub ' + i + 'b'] })) });
+Object.assign(solved.case, { doneAt: now - 60e3, tale: ['Start', ...[1, 2, 3, 4, 5].flatMap((i) => ['Part ' + i + 'a', 'Part ' + i + 'b']), 'The end'], step: 10, current: null, chapters: [1, 2, 3, 4, 5].map((i) => ({ title: 'Title ' + i, steps: ['Sub ' + i + 'a', 'Sub ' + i + 'b'] })) });
 {
   const { browser, page, urls } = await open(1280, solved);
   await page.waitForSelector('#tmh .tmh-top');
   const t = await page.textContent('#tmh');
-  check(t.includes('Case solved') && !(await page.$('#tmh .tmh-hl')) && t.includes('Title 5') && !t.includes('Current step'), 'solved');
+  check(t.includes('Case solved') && !(await page.$('#tmh .tmh-hl')) && t.includes('Title 5') && (await page.$$eval('#tmh .tmh-story > *', (l) => l.map((x) => x.textContent).join('|'))) === 'Start|' + [1, 2, 3, 4, 5].map((i) => `Chapter ${i}: Title ${i}|Part ${i}a|Part ${i}b`).join('|') + '|The end', 'solved');
   // Rating: Send stays grey until a star is selected; the text stays when the panel is built again
   check(t.includes('Rate this case') && (await page.locator('#tmh .tmh-star').count()) === 5 && (await page.evaluate(() => document.querySelector('#tmh [data-act="rate"]').disabled)), 'rating box');
   await page.fill('#tmh-fb', 'Nice story');
