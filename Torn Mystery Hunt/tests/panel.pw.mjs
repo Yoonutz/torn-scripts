@@ -112,7 +112,7 @@ async function common(page, name) {
   const lb = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tr')].map((r) => [...r.children].map((c) => c.textContent.trim())));
   check(lb[0].join('|') === 'Position|Player|Finished' && lb[2][1] === 'Watson', 'leaderboard');
   const tiles = await page.$$eval('#tmh .tmh-cl .tmh-cn b', (l) => l.map((x) => x.textContent));
-  check(tiles.join('|') === 'The Silent Watcher|Old One|Old Two|' + base.live.title + '|The Bitter Gift', 'case list: ' + tiles.join('|'));
+  check(tiles.join('|') === base.live.title + '|The Bitter Gift|The Silent Watcher|Old One|Old Two', 'case list: ' + tiles.join('|'));
   check((await page.locator('#tmh .tmh-cl.cur').count()) === 1 && t.includes('This week · closes'), 'case on screen in the list');
   check(t.includes('Past · 3 credits') && /Purchased, \w+/.test(t) && !t.includes('minigame case') && !t.includes('Case 1') && (t.match(/Purchase credits with Xanax/g) || []).length === 1 && !/\dx Xanax/.test(t), 'credits text: one message, no Xanax prices');
   await page.click('#tmh [data-act="unlock"][data-v="c001"]');
@@ -246,9 +246,9 @@ devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, l
   check(dt.includes('Ratings and feedback') && /The Sleeping Guard\s*4\.5\s*\(2 ratings\)/.test(dt), 'dev ratings list');
   // Developer mode: all cases open. The unbought past case shows as for a player (lock and Buy), but a click plays it; the later cases are playable rows, 3 at first.
   check(!!(await page.$('#tmh [data-act="unlock"][data-v="c001"]')) && !!(await page.$('#tmh .tmh-cl[data-act="play"][data-v="c001"]')), 'dev: past case not playable');
-  check((await page.locator('#tmh .tmh-cl[data-act="play"][data-v^="c00"]').count()) >= 5 && dt.includes('Later 3') && !dt.includes('Later 6') && dt.includes('2 more cases open later'), 'dev: later cases listed, 3 at first');
-  await page.click('#tmh [data-act="more"][data-v="fut"]');
-  check((await page.textContent('#tmh')).includes('Later 7'), 'dev: Show more for later cases');
+  await page.click('#tmh [data-act="cmenu"][data-v="rows"]');
+  await page.click('#tmh [data-act="crows"][data-v="all"]');
+  check((await page.locator('#tmh .tmh-cl[data-act="play"][data-v^="c00"]').count()) >= 7 && (await page.textContent('#tmh')).includes('Later 7'), 'dev: later cases listed');
   check(!(await page.isVisible('#tmh .tmh-rv')), 'ratings list is not collapsed at the start');
   await page.click('#tmh .tmh-rd summary');
   await page.waitForTimeout(50);
@@ -283,31 +283,70 @@ devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, l
   check(nav === 'nav-enemies_list|Mystery Hunt|false', 'mobile row: ' + nav);
   await browser.close();
 }
-{ // Many past cases: the list shows 3, then 3 more for each Show more; only shown rows ask for a picture.
+{ // The bar above the Cases list: search, filters, sort and number of rows. Only shown rows ask for a picture.
   const many = clone(base);
-  many.past = Array.from({ length: 8 }, (_, i) => ({ id: 'c1' + i, no: 10 + i, title: 'Past ' + i, start: 1, unlocked: true }));
+  // Past 0-2 finished, 3-4 in progress, 5-7 not started; 6-7 not purchased.
+  many.past = Array.from({ length: 8 }, (_, i) => ({ id: 'c1' + i, no: 10 + i, title: 'Past ' + 'HGFEDCBA'[i], start: 1000 + i, unlocked: i < 6, total: 10, step: i < 3 ? 10 : i < 5 ? i : 0, doneAt: i < 3 ? 5000 : null }));
+  many.stars = { c10: { avg: 4.5, n: 2 }, c11: { avg: 3, n: 1 } };
   const { browser, page, urls } = await open(1280, many);
   await page.waitForSelector('#tmh .tmh-top');
   await page.waitForTimeout(300);
-  const titles = () => page.$$eval('#tmh .tmh-cl:not(.tmh-more) .tmh-cn b', (b) => b.map((x) => x.textContent));
-  let t = await titles();
-  check(t.filter((x) => x.startsWith('Past')).length === 3 && t.includes('The Silent Watcher') && t.includes('The Bitter Gift'), 'first list: ' + t.join(','));
-  check((await page.textContent('#tmh .tmh-more')).includes('5 more past cases'), 'show more row');
-  check(!urls.some((u) => u.includes('pic?id=c15')), 'a hidden row asked for its picture');
-  await page.click('#tmh [data-act="more"]');
-  t = await titles();
-  check(t.filter((x) => x.startsWith('Past')).length === 6, 'after Show more: ' + t.length);
-  await page.click('#tmh [data-act="more"]');
-  const count = async () => (await titles()).filter((x) => x.startsWith('Past')).length;
-  const acts = () => page.$$eval('#tmh .tmh-more button', (b) => b.map((x) => x.textContent).join());
-  check((await count()) === 8 && (await acts()) === 'Show less', 'all past cases after 2 clicks: ' + (await acts()));
-  await page.click('#tmh [data-act="less"]');
-  check((await count()) === 3 && (await acts()) === 'Show more,Show all', 'Show less: ' + (await acts()));
-  await page.click('#tmh [data-act="all"]');
-  check((await count()) === 8, 'Show all');
-  await page.click('#tmh [data-act="less"]');
-  await page.click('#tmh [data-act="more"]');
-  check((await acts()) === 'Show more,Show less,Show all', 'three buttons: ' + (await acts()));
+  const titles = () => page.$$eval('#tmh .tmh-cl .tmh-cn b', (b) => b.map((x) => x.textContent));
+  const past = async () => (await titles()).filter((x) => x.startsWith('Past')).map((x) => x.slice(5)).join('');
+  const menu = (v) => page.click(`#tmh [data-act="cmenu"][data-v="${v}"]`);
+  const pick = (act, v) => page.click(`#tmh [data-act="${act}"][data-v="${v}"]`);
+  const text = () => page.textContent('#tmh .tmh-cwrap');
+  const total = 8 + 3; // the demo, this week and the next case
+  check((await titles()).length === 6 && (await text()).includes(`6 of ${total} cases`), 'first list: ' + (await titles()).join());
+  check((await past()) === 'ABC', 'this week first, then the newest past cases: ' + (await past()));
+  check(!urls.some((u) => u.includes('pic?id=c10')), 'a hidden row asked for its picture');
+  await menu('rows');
+  await pick('crows', 'all');
+  check((await past()) === 'ABCDEFGH' && !(await page.$('#tmh .tmh-cnt')), 'Show all');
+  check(!(await page.$('#tmh .tmh-dd.dropdown-opened')), 'the menu did not close after a selection');
+  await menu('filter');
+  await pick('cfilter', 'done');
+  check((await titles()).join() === 'Past F,Past G,Past H' && !!(await page.$('#tmh .tmh-dd.dropdown-opened')), 'Finished: ' + (await titles()).join());
+  await pick('cfilter', 'now');
+  check((await past()) === 'DEFGH', 'Finished + In progress: ' + (await past()));
+  await pick('cfilter', 'past');
+  await pick('cfilter', 'top');
+  check((await titles()).join() === 'Past H' && (await page.textContent('#tmh [data-v="filter"]')) === 'Filter (4)', '4 filters: ' + (await titles()).join());
+  await page.mouse.click(5, 5);
+  check(!(await page.$('#tmh .tmh-dd.dropdown-opened')), 'a click outside did not close the menu');
+  await page.click('#tmh [data-act="fclear"]');
+  check((await titles()).length === total, 'Clear filters');
+  await menu('filter');
+  await pick('cfilter', 'buy');
+  check((await titles()).join() === 'Past A,Past B', 'Not purchased: ' + (await titles()).join());
+  await pick('cfilter', 'buy');
+  await pick('cfilter', 'new');
+  check((await past()) === 'ABC', 'Not started: ' + (await past()));
+  await pick('cfilter', 'new');
+  await page.keyboard.press('Escape');
+  check(!(await page.$('#tmh .tmh-dd.dropdown-opened')), 'Escape did not close the menu');
+  const sorted = async (v) => { await menu('sort'); await pick('csort', v); return past(); };
+  check((await sorted('za')) === 'HGFEDCBA' && (await sorted('az')) === 'ABCDEFGH' && (await sorted('old')) === 'HGFEDCBA' && (await sorted('new')) === 'ABCDEFGH', 'sort by name and date');
+  check((await sorted('stars')).startsWith('HG') && (await sorted('part')).startsWith('FGHDE'), 'sort by rating and progress: ' + (await past()));
+  await page.click('#tmh-q');
+  await page.keyboard.type('past c');
+  check((await titles()).join() === 'Past C' && (await page.evaluate(() => document.activeElement.id)) === 'tmh-q', 'search: ' + (await titles()).join());
+  await page.keyboard.type('zz');
+  check((await text()).includes('No cases found') && (await text()).includes('Clear filters'), 'no result: ' + (await text()));
+  await page.click('#tmh [data-act="fclear"]');
+  check((await titles()).length === total && (await page.inputValue('#tmh-q')) === '', 'Clear filters clears the search');
+  await menu('filter');
+  await page.focus('#tmh [data-act="cfilter"][data-v="done"]');
+  await page.keyboard.press('Enter');
+  check((await past()).length === 3 && (await page.evaluate(() => document.activeElement.dataset.v)) === 'done', 'filter with the keyboard');
+  const shut = await page.$$eval('#tmh .tmh-dd.dropdown-opened ul', (u) => u.some((e) => e.scrollHeight > e.clientHeight || e.scrollWidth > e.clientWidth));
+  check(!shut, 'the filter menu hides some filters');
+  for (const w of [390, 320]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    const out = await page.$$eval('#tmh .tmh-fbar, #tmh .tmh-fbar *', (l) => l.filter((e) => e.getBoundingClientRect().right > innerWidth || e.getBoundingClientRect().left < 0).length);
+    check(!out, `filter bar outside the screen at ${w}px: ${out}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await common(page, 'many-past');
   await browser.close();
 }
