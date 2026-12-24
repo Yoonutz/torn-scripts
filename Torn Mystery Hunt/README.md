@@ -21,7 +21,7 @@ leaderboard.
 | Credits | Purchase credits with Xanax: 1 Xanax = 1 credit. Xanax sent to [KamiRen](https://www.torn.com/profiles.php?XID=2805199) with the message `mystery hunt minigame` (not case sensitive) counts as a credit purchase, approximately 5 minutes later. Xanax sent without the message counts as a donation. Credits that you do not spend stay for later. |
 | Hints | 3 for each step: Hint 1 costs 1 credit (a first clue), Hint 2 costs 2 credits (a stronger clue), Hint 3 costs 3 credits (the answer). Buy each hint with the Buy button. One press buys one hint. |
 | Leaderboard | By finish time. The solution shows when the case closes. |
-| Rating | After you solve a case, give it 1 to 5 stars and feedback (optional). |
+| Rating | After you solve a case, give it 1 to 5 stars and feedback (optional). You can change them for 15 minutes. The Cases list shows the average rating of each case. |
 | Past cases | Buy a past case for 3 credits with its Buy button: all chapters open, no end, hints stay paid, not on the leaderboard. |
 
 ## Install

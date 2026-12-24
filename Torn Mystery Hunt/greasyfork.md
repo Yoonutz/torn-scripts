@@ -15,7 +15,7 @@
 <li><b>Hints:</b> Hint 1 costs 1 credit (a first clue), Hint 2 costs 2 credits (a stronger clue), Hint 3 costs 3 credits (the answer). Buy each hint with the Buy button. One press buys one hint. Credits that you do not spend stay for later.</li>
 <li><b>Demo case:</b> always open, all chapters open, free hints, no leaderboard.</li>
 <li><b>Leaderboard</b> by finish time. The solution shows when the case closes.</li>
-<li><b>Rating:</b> after you solve a case, give it 1 to 5 stars and feedback (optional).</li>
+<li><b>Rating:</b> after you solve a case, give it 1 to 5 stars and feedback (optional). You can change them for 15 minutes. The Cases list shows the average rating of each case.</li>
 <li><b>Past cases:</b> buy a past case for 3 credits with its Buy button. All chapters open. Replays are not on the leaderboard.</li>
 </ul>
 <h2>Start</h2>
