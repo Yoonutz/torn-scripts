@@ -357,3 +357,19 @@ test("a case picture: copied one time from the repo into D1, then served from D1
   assert.equal((await pic("../x")).status, 404);
   assert.equal(gets, 1);
 });
+
+test("pictures of cases after the next one: only for the owner and the testers", async () => {
+  const { env } = setup(-1000);
+  const jpg = new Uint8Array([255, 216, 255, 217]);
+  const fake = (url, init) => (String(url).startsWith("https://raw.githubusercontent.com/") ? Promise.resolve(new Response(jpg)) : fakeTorn(url, init));
+  env.DB.raw.prepare("INSERT INTO cases (id, start, data) VALUES (?, ?, ?)").run("c2", Date.now() + 7 * DAY, "{}");
+  env.DB.raw.prepare("INSERT INTO cases (id, start, data) VALUES (?, ?, ?)").run("c3", Date.now() + 14 * DAY, "{}");
+  const pic = (id, key) => worker.fetch(new Request("https://x/pic?id=" + id, { headers: key ? { Authorization: "ApiKey " + key } : {} }), env, null, fake);
+  assert.equal((await pic("c1")).status, 200); // the case on now
+  assert.equal((await pic("c2")).status, 200); // the next case
+  assert.equal((await pic("c3")).status, 404); // later: no key
+  assert.equal((await pic("c3", "aaaaaaaaaaaaaaaa")).status, 404); // later: a normal player
+  const own = await pic("c3", "oooooooooooooooo");
+  assert.equal(own.status, 200); // later: the owner
+  assert.equal(own.headers.get("Cache-Control"), "private, no-store");
+});
