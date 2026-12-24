@@ -55,15 +55,20 @@ const one = (list, f) => {
 };
 
 // Build a step from its source. Returns { note, answers, hints, fact, area, kind, value?, place? } or { error }.
-// hints: 1 = a small push, 2 = the Torn page where the answer is, 3 = the answer.
+// hints: 1 = a small push, 2 = a stronger clue (often the Torn page), 3 = the answer.
+// A question names the shop only when the answer needs it: if one price fits only one item in all city shops,
+// the question gives the price and Hint 2 gives the shop. Thus a question is not one look at one page.
 export function build(L, ref) {
   const shop = () => (ref.shops || []).find((s) => s.name === L.shop);
+  const allAt = (price, skip) => (ref.shops || []).flatMap((x) => x.items).filter((x) => x.price === price && x.name !== skip);
   switch (L.t) {
     case "shopExact": {
       const s = shop();
       const i = s && s.items.find((x) => x.name === L.item);
       if (!i) return fail(`${L.item} is not at ${L.shop} any more`);
       if (s.items.filter((x) => x.price === i.price).length !== 1) return fail(`${L.shop} has two items at ${money(i.price)}`);
+      if (new Set(allAt(i.price).map((x) => x.name)).size === 1)
+        return { area: "shop", note: `${cap(L.ev)} shows one purchase from a shop in the city: ${money(i.price)}. Which item costs exactly that?`, answers: [i.name], hints: ["Only one item in the city shops costs exactly that.", `Go to ${s.name} and read the prices.`, i.name], fact: `${i.name} from ${s.name}`, kind: "item", place: s.name };
       return { area: "shop", note: `${cap(L.ev)} shows one purchase at ${s.name}: ${money(i.price)}. Which item costs exactly that?`, answers: [i.name], hints: ["The price is exact. Do not round it.", `Go to ${s.name} and read the prices.`, i.name], fact: `${i.name} from ${s.name}`, kind: "item", place: s.name };
     }
     case "shopBelow": {
@@ -88,6 +93,8 @@ export function build(L, ref) {
       if (!a || !b) return fail(`${L.a} or ${L.b} is not at ${L.shop} any more`);
       const t = a.price + b.price;
       if (s.items.filter((x) => x !== a && x.price === b.price).length !== 1) return fail(`${L.shop} has two items at ${money(b.price)}`);
+      if (new Set(allAt(b.price, a.name).map((x) => x.name)).size === 1 && (ref.shops || []).flatMap((x) => x.items).filter((x) => x.name === a.name).every((x) => x.price === a.price))
+        return { area: "shop", note: `${cap(L.ev)} lists two items from one shop, ${money(t)} together. One of them is the ${a.name}. Which is the other item?`, answers: [b.name], hints: [`Find the price of the ${a.name}. Take ${money(t)} minus that price.`, `Both items are at ${s.name}.`, b.name], fact: `the ${a.name} and the ${b.name} from ${s.name}`, kind: "item", place: s.name };
       return { area: "shop", note: `${cap(L.ev)} lists two items from ${s.name}, ${money(t)} together. One of them is the ${a.name}. Which is the other item?`, answers: [b.name], hints: [`Take ${money(t)} minus the price of the ${a.name}.`, `Go to ${s.name}.`, b.name], fact: `the ${a.name} and the ${b.name} from ${s.name}`, kind: "item", place: s.name };
     }
     case "shopBoth": {
