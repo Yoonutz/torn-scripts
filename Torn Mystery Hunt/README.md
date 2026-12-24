@@ -13,9 +13,10 @@ leaderboard.
 | Rule | Value |
 | --- | --- |
 | Layout | The page opens on the last case that you played, on any device. The same layout on PC, phone and Torn PDA: one card with the chapters, the case picture, the full story up to now and the current step (click a chapter to go to its part of the story), then the hints, the leaderboard and the list of cases. The bar above the list has a search box, filters (progress, date, purchased, rating), a sort menu and the number of cases to show. The sort and the number stay saved. |
+| Home page | Shows one time after the first key: a welcome with your name, what to do and the key facts, until you start a case. The Home link at the top right opens it again. |
 | Case | 1 new case each week, from Monday 00:00 TCT, open 6 days. The story uses your own name, property, faction and job. |
 | Demo case | Always open, all chapters open, free hints, no leaderboard. It shows how the game works. |
-| Chapters | 5 chapters, 1 opens each day at 00:00 TCT. Each chapter has 2 steps (A and B). Open chapters stay open until the case closes. |
+| Chapters | 3 to 7 chapters. They open during the first 5 days, at 00:00 TCT. Open chapters stay open until the case closes. |
 | Clues | Only on public Torn pages that you open yourself. |
 | Answers | Unlimited. More than 5 answers in 1 minute: wait 1 minute. |
 | Credits | Purchase credits with Xanax: 1 Xanax = 1 credit. Xanax sent to [KamiRen](https://www.torn.com/profiles.php?XID=2805199) with the message `mystery hunt minigame` (not case sensitive) counts as a credit purchase, approximately 5 minutes later. Xanax sent without the message counts as a donation. Credits that you do not spend stay for later. |

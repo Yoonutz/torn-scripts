@@ -358,5 +358,52 @@ devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, l
   await common(page, 'many-past');
   await browser.close();
 }
+for (const w of [1280, 390]) { // The Home page: shown one time after the first key, until the player starts a case. The Home link shows it again.
+  const first = clone(base);
+  delete first.resume;
+  first.live.step = first.case.step = 0;
+  const { browser, page, urls } = await open(w, first, {});
+  const home = () => page.isVisible('#tmh .tmh-home');
+  check(!(await home()) && !(await page.$('#tmh-home')), 'Home shows before a key @' + w);
+  await page.fill('#tmh-key', 'aaaaaaaaaaaaaaaa');
+  await page.click('#tmh [data-act="key"]');
+  await page.waitForSelector('#tmh .tmh-home');
+  await page.waitForTimeout(200);
+  const t = await page.textContent('#tmh');
+  check(t.includes('Hello, Alex.') && t.includes('What you do') && t.includes('Key facts') && !(await page.$('#tmh .tmh-chs')) && !(await page.$('#tmh-home')), 'Home text @' + w);
+  check((await page.locator('#tmh .tmh-home ol li').count()) === 4 && t.includes('1, 2 and 3 credits') && t.includes('3 credits for each case'), 'Home steps and prices @' + w);
+  const go = await page.$$eval('#tmh .tmh-go button', (l) => l.map((x) => x.textContent + ':' + x.dataset.v));
+  check(go.join('|') === 'Start: The Sleeping Guard:|Try the demo case:demo', 'Home buttons: ' + go.join('|'));
+  await common(page, 'home-' + w);
+  // Closed before the start: the Home page shows again.
+  await page.evaluate(() => { location.hash = ''; });
+  await page.waitForSelector('#tmh', { state: 'detached' });
+  await page.click('#nav-tmh a');
+  await page.waitForTimeout(200);
+  check(await home(), 'Home is lost before the start @' + w);
+  await page.click('#tmh .tmh-go [data-v="demo"]');
+  await page.waitForSelector('#tmh .tmh-chs');
+  check(!(await home()) && urls.some((u) => u.includes('/state?case=demo')), 'Home button does not open the case @' + w);
+  await page.evaluate(() => { location.hash = ''; });
+  await page.waitForSelector('#tmh', { state: 'detached' });
+  await page.click('#nav-tmh a');
+  await page.waitForTimeout(200);
+  check(!(await home()), 'Home shows again after the start @' + w);
+  await page.click('#tmh-home');
+  check(await home(), 'Home link @' + w);
+  await browser.close();
+}
+{ // A player who played before (on a different device) adds the key: no Home page.
+  const { browser, page } = await open(1280, base, {});
+  await page.fill('#tmh-key', 'aaaaaaaaaaaaaaaa');
+  await page.click('#tmh [data-act="key"]');
+  await page.waitForSelector('#tmh .tmh-chs');
+  await page.waitForTimeout(200);
+  check(!(await page.$('#tmh .tmh-home')), 'Home shows to a player who played before');
+  // From the Home link, the case on screen has a Continue button.
+  await page.click('#tmh-home');
+  check((await page.textContent('#tmh .tmh-go button')) === 'Continue: The Sleeping Guard', 'Continue button');
+  await browser.close();
+}
 if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }
 console.log('panel: OK');
