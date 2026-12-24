@@ -244,12 +244,23 @@ devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, l
   const dt = await page.textContent('#tmh');
   check((await page.locator('#tmh .tmh-lb tbody tr').count()) >= 7 && dt.includes('(sample, only developers see this row)'), 'dev sample players on the board');
   check(dt.includes('Ratings and feedback') && /The Sleeping Guard\s*4\.5\s*\(2 ratings\)/.test(dt), 'dev ratings list');
-  // Developer mode: all cases open. The unbought past case has no Buy, the later cases are playable rows, 3 at first.
-  check(!(await page.$('#tmh [data-act="unlock"][data-v="c001"]')) && !!(await page.$('#tmh .tmh-cl[data-act="play"][data-v="c001"]')), 'dev: past case without Buy');
+  // Developer mode: all cases open. The unbought past case shows as for a player (lock and Buy), but a click plays it; the later cases are playable rows, 3 at first.
+  check(!!(await page.$('#tmh [data-act="unlock"][data-v="c001"]')) && !!(await page.$('#tmh .tmh-cl[data-act="play"][data-v="c001"]')), 'dev: past case not playable');
   check((await page.locator('#tmh .tmh-cl[data-act="play"][data-v^="c00"]').count()) >= 5 && dt.includes('Later 3') && !dt.includes('Later 6') && dt.includes('2 more cases open later'), 'dev: later cases listed, 3 at first');
   await page.click('#tmh [data-act="more"][data-v="fut"]');
   check((await page.textContent('#tmh')).includes('Later 7'), 'dev: Show more for later cases');
-  check((await page.textContent('#tmh')).includes('Great'), 'dev feedback text');
+  check(!(await page.isVisible('#tmh .tmh-rv')), 'ratings list is not collapsed at the start');
+  await page.click('#tmh .tmh-rd summary');
+  await page.waitForTimeout(50);
+  check(await page.isVisible('#tmh .tmh-rv') && (await page.textContent('#tmh')).includes('Great'), 'dev feedback text');
+  // Refund shows on the purchased case only, and does not open the case.
+  check((await page.$$eval('#tmh [data-act="refund"]', (a) => a.map((x) => x.dataset.v).join())) === 'c009', 'refund links');
+  const before = urls.length;
+  await page.click('#tmh [data-act="refund"]');
+  await page.waitForTimeout(200);
+  const sent = urls.slice(before).filter((u) => !u.includes('/pic')).join(' | ');
+  check(sent.includes('"act":"refund"') && sent.includes('"refund":"c009"') && !sent.includes('/state?case=c009'), 'refund request: ' + sent);
+  check(await page.isVisible('#tmh .tmh-rv'), 'an open ratings list folds after a new render');
   await browser.close();
 }
 {
@@ -287,7 +298,16 @@ devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, l
   t = await titles();
   check(t.filter((x) => x.startsWith('Past')).length === 6, 'after Show more: ' + t.length);
   await page.click('#tmh [data-act="more"]');
-  check(!(await page.$('#tmh .tmh-more')) && (await titles()).filter((x) => x.startsWith('Past')).length === 8, 'all past cases after 2 clicks');
+  const count = async () => (await titles()).filter((x) => x.startsWith('Past')).length;
+  const acts = () => page.$$eval('#tmh .tmh-more button', (b) => b.map((x) => x.textContent).join());
+  check((await count()) === 8 && (await acts()) === 'Show less', 'all past cases after 2 clicks: ' + (await acts()));
+  await page.click('#tmh [data-act="less"]');
+  check((await count()) === 3 && (await acts()) === 'Show more,Show all', 'Show less: ' + (await acts()));
+  await page.click('#tmh [data-act="all"]');
+  check((await count()) === 8, 'Show all');
+  await page.click('#tmh [data-act="less"]');
+  await page.click('#tmh [data-act="more"]');
+  check((await acts()) === 'Show more,Show less,Show all', 'three buttons: ' + (await acts()));
   await common(page, 'many-past');
   await browser.close();
 }

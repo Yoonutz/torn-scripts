@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.41
+// @version      1.0.42
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.41';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.42';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -45,7 +45,7 @@
   let devMsg = ''; // the result of the last developer action
   let rateStars = 0; // the stars that the player selected, before Send
   let rateText = ''; // the feedback text, kept when the panel is built again
-  const rdShut = new Set(); // Developer mode: the cases that the developer folded in the ratings list
+  const rdOpen = new Set(); // Developer mode: the cases that the developer opened in the ratings list
   let rateMsg = ''; // the result of the last rating
   let pastShown = PAST_STEP; // past cases in the Cases list: the newest first, more with Show more
   let futShown = PAST_STEP; // Developer mode: cases that open later, the first to open first
@@ -226,9 +226,11 @@
 #tmh .tmh-hr{border:0;border-top:1px solid rgba(128,128,128,.35);margin:8px 0}
 #tmh .tmh-old summary{cursor:pointer;color:#9a9a9a;margin-bottom:6px}
 #tmh .tmh-lab2{font-weight:bold;margin-bottom:4px}
-#tmh .tmh-seg{display:flex;gap:3px;background:#111;padding:3px;border-radius:9px}
-#tmh .tmh-seg i{flex:1;height:10px;border-radius:5px;background:#3a3a3a}
-#tmh .tmh-seg i.d{background:#8dc63f}
+#tmh .tmh-seg{min-width:0}
+#tmh .tmh-seg svg{display:block;overflow:visible}
+#tmh .tmh-seg rect{fill:#3a3a3a;stroke:#111}
+#tmh .tmh-seg rect.t{fill:#111}
+#tmh .tmh-seg rect.d{fill:#8dc63f}
 #tmh .tmh-price{color:#8dc63f;font-weight:bold}
 #tmh .tmh-htx{font-style:italic}
 #tmh .tmh-hl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:5px 0;border-bottom:1px solid rgba(128,128,128,.25)}
@@ -243,7 +245,9 @@
 #tmh .tmh-cl:last-child{border-bottom:0}
 #tmh .tmh-cl.cur{background:rgba(255,255,255,.05);cursor:default}
 #tmh .tmh-cl.off,#tmh .tmh-cl.tmh-more{cursor:default}
+#tmh .tmh-cl.off[data-act]{cursor:pointer}
 #tmh .tmh-cl.tmh-more{grid-template-columns:32px 1fr auto}
+#tmh .tmh-more .tmh-cc{flex-wrap:wrap;gap:6px}
 #tmh .tmh-ci{width:32px;height:32px;border-radius:50%;background:#3a3a3a;display:grid;place-items:center;font-size:13px;position:relative;cursor:zoom-in;background-size:cover;background-position:center;box-shadow:0 0 0 1px #000;color:#bbb}
 #tmh .tmh-cl.off .tmh-ci{filter:brightness(.6)}
 #tmh .tmh-ci i{position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:50%;background:#222;color:#bbb;display:grid;place-items:center;font-style:normal}
@@ -277,16 +281,16 @@
 #tmh .tmh-dot{flex:none;width:12px;height:12px;border-radius:50%;background:#444}
 #tmh .tmh-dot.d{background:#8dc63f}
 #tmh .tmh-tale{padding:6px 10px 8px 60px;border-bottom:1px solid #222}
-#tmh .tmh-cl,#tmh .tmh-ci,#tmh .tmh-cn,#tmh .tmh-seg i{transition:background-color .2s ease,box-shadow .2s ease,transform .2s ease,filter .2s ease}
+#tmh .tmh-cl,#tmh .tmh-ci,#tmh .tmh-cn,#tmh .tmh-seg rect{transition:background-color .2s ease,box-shadow .2s ease,transform .2s ease,filter .2s ease,fill .2s ease}
 @media (hover:hover){
 #tmh .tmh-cl:not(.tmh-more):hover{background-color:rgba(255,255,255,.08);box-shadow:inset 3px 0 0 #e8c547}
 #tmh .tmh-cl:not(.tmh-more):hover .tmh-ci{transform:scale(1.15);box-shadow:0 0 0 1px #000,0 0 10px rgba(232,197,71,.45)}
 #tmh .tmh-cl:not(.tmh-more):hover .tmh-cn{transform:translateX(4px)}
-#tmh .tmh-cl:not(.tmh-more):hover .tmh-seg i.d{filter:brightness(1.25)}
+#tmh .tmh-cl:not(.tmh-more):hover .tmh-seg rect.d{fill:#a5dc55}
 #tmh .tmh-cl.off:hover .tmh-ci{filter:brightness(1)}
 }
 @media (prefers-reduced-motion:reduce){#tmh .tmh-cl *{transition:none;transform:none!important}}
-@media (max-width:600px){#tmh .tmh-cl{grid-template-columns:32px 1fr minmax(40px,auto)}#tmh .tmh-cl .tmh-seg{grid-column:2/4;grid-row:2}#tmh .tmh-top{flex-direction:column;align-items:center}}
+@media (max-width:600px){#tmh .tmh-cl{grid-template-columns:32px 1fr minmax(40px,auto)}#tmh .tmh-cl .tmh-seg{grid-column:2/4;grid-row:2}#tmh .tmh-more .tmh-cc{grid-column:1/4;justify-self:start}#tmh .tmh-top{flex-direction:column;align-items:center}}
 `;
 
   function css() {
@@ -353,7 +357,7 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     // Daily clue check: the server reads the Torn data again. Only the owner gets the problems list.
     const clues = state.clueErrors && state.clueErrors.length ? `<div class="mut" style="margin-top:6px">Clue check problems (only you see this): ${state.clueErrors.map(esc).join(' · ')}</div>` : '';
     const rated = (state.ratings || [])
-      .map((x) => `<details class="tmh-rd" data-v="${esc(x.id)}"${rdShut.has(x.id) ? '' : ' open'}><summary><b>${esc(x.title)}</b> ${avgStar(x)} (${x.n} ${x.n === 1 ? 'rating' : 'ratings'})</summary>${x.list.map((v) => `<div class="tmh-rv">${profileLink(v.player, (v.name || 'Player') + ' [' + v.player + ']')} · ${avgStar({ avg: v.stars })} · ${esc(day(v.at))}${v.text ? `<div>${esc(v.text)}</div>` : ''}</div>`).join('')}</details>`)
+      .map((x) => `<details class="tmh-rd" data-v="${esc(x.id)}"${rdOpen.has(x.id) ? ' open' : ''}><summary><b>${esc(x.title)}</b> ${avgStar(x)} (${x.n} ${x.n === 1 ? 'rating' : 'ratings'})</summary>${x.list.map((v) => `<div class="tmh-rv">${profileLink(v.player, (v.name || 'Player') + ' [' + v.player + ']')} · ${avgStar({ avg: v.stars })} · ${esc(day(v.at))}${v.text ? `<div>${esc(v.text)}</div>` : ''}</div>`).join('')}</details>`)
       .join('');
     const ratings = state.ratings ? blackBox('Ratings and feedback', rated || '<div class="mut">No ratings yet.</div>', 'Only developers see this') : '';
     return `<div class="sec"><div class="lab">Developer</div><div class="devrow">${btns}</div>${devs}${clues}${devMsg ? `<div class="mut" style="margin-top:4px">${devMsg}</div>` : ''}</div>${ratings}`;
@@ -412,13 +416,23 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     // Developer mode: all cases are open to play (past cases without a purchase, cases that open later).
     const dev = !!(state.dev && store.get('tmh.dev', false) && state.future);
     if (state.demo) a.push({ id: 'demo', title: state.demo.title, sub: 'Demo · free', x: state.demo });
-    (state.past || []).forEach((p) => a.push({ id: p.id, no: p.no, title: p.title, sub: p.unlocked ? (p.unlockedAt ? 'Purchased, ' + shortDate(p.unlockedAt) : 'Purchased') : dev ? 'Past · developer access' : `Past · ${credits(state.unlockXanax || 3)}`, lock: !p.unlocked && !dev, x: p }));
+    (state.past || []).forEach((p) => a.push({ id: p.id, no: p.no, title: p.title, sub: p.unlocked ? (p.unlockedAt ? 'Purchased, ' + shortDate(p.unlockedAt) : 'Purchased') : `Past · ${credits(state.unlockXanax || 3)}`, lock: !p.unlocked, open: dev, refund: dev && p.unlocked, x: p }));
     if (state.live) a.push({ id: '', title: state.live.title, sub: state.live.status === 'open' ? 'This week · closes ' + day(state.live.closes) : 'Closed', x: state.live });
     if (dev) state.future.forEach((f) => a.push({ id: f.id, no: f.no, title: f.title, sub: 'Opens ' + shortDate(f.start) + ' · developer access', fut: true, x: f }));
     else if (state.next) a.push({ id: null, pic: state.next.id, title: state.next.title, sub: 'Opens ' + shortDate(state.next.start), lock: true, soon: state.next.start });
     return a;
   }
-  const segs = (done, n, now) => Array.from({ length: n }, (_, i) => `<i class="${i < done ? 'd' : i === now ? 'n' : ''}"></i>`).join('');
+  // One drawing for the full bar: the browser rounds separate boxes one by one on a scaled screen, and then the bubbles are not in the middle.
+  // The line of each bubble makes the edge and the gaps. Edge (3 px) and bubble (10 px) are full screen pixels at each zoom, thus the edge is the same above and below.
+  const segs = (done, n) => {
+    const z = window.devicePixelRatio || 1;
+    const px = (v) => Math.max(1, Math.round(v * z)) / z;
+    const e = px(3);
+    const h = px(10) + e;
+    const box = `height="${h}" rx="${h / 2}"`;
+    const all = Array.from({ length: n }, (_, i) => `<rect${i < done ? ' class="d"' : ''} x="${(i * 100) / n}%" width="${100 / n}%" ${box}/>`).join('');
+    return `<svg aria-hidden="true" style="width:calc(100% - ${e}px);height:${h + e}px;stroke-width:${e}px"><g transform="translate(${e / 2} ${e / 2})"><rect class="t" width="100%" ${box}/>${all}</g></svg>`;
+  };
   // The case picture. A click opens it larger.
   function caseImg(c) {
     const src = picture(c.id);
@@ -517,13 +531,13 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     const row = (it) => {
       const x = it.x || {};
       const cur = it.id === onScreen;
-      const go = !cur && !it.lock && it.id !== null;
+      const go = !cur && (!it.lock || it.open) && it.id !== null; // open = developer: a locked row plays without a purchase
       const picId = x.id || it.pic;
       const avg = (state.stars || {})[picId];
       const src = picture(picId);
       const icon = src ? ` data-act="zoom" data-v="${esc(picId)}" style="background-image:url(${src})"` : '';
       const mark = src ? (it.lock ? `<i>${ICON.lock}</i>` : '') : it.lock ? ICON.lock : ICON.now;
-      return `<div class="tmh-cl${cur ? ' cur' : ''}${it.lock ? ' off' : ''}"${go ? ` data-act="play" data-v="${esc(it.id)}"` : ''}><span class="tmh-ci"${icon}>${mark}</span><div class="tmh-cn"><b>${esc(it.title)}</b><div class="tmh-cs">${esc(it.sub)}</div>${avg ? `<div class="tmh-cs">${avgStar(avg)}</div>` : ''}</div><div class="tmh-seg">${segs(x.step || 0, x.total || 10, cur && !x.doneAt ? x.step || 0 : -1)}</div>${it.lock && it.id ? `<span class="tmh-cc"><button class="go" data-act="unlock" data-v="${esc(it.id)}"${busy || (state.balance || 0) < (state.unlockXanax || 3) ? ' disabled' : ''}>Buy</button></span>` : `<span class="tmh-cc">${x.step || 0}/${x.total || 10}</span>`}</div>`;
+      return `<div class="tmh-cl${cur ? ' cur' : ''}${it.lock ? ' off' : ''}"${go ? ` data-act="play" data-v="${esc(it.id)}"` : ''}><span class="tmh-ci"${icon}>${mark}</span><div class="tmh-cn"><b>${esc(it.title)}</b><div class="tmh-cs">${esc(it.sub)}${it.refund ? ` · <a href="#" data-act="refund" data-v="${esc(it.id)}" style="white-space:nowrap" title="Developer: give the ${credits(state.unlockXanax || 3)} back, lock the case and erase your progress in it">Refund and lock</a>` : ''}</div>${avg ? `<div class="tmh-cs">${avgStar(avg)}</div>` : ''}</div><div class="tmh-seg">${segs(x.step || 0, x.total || 10)}</div>${it.lock && it.id ? `<span class="tmh-cc"><button class="go" data-act="unlock" data-v="${esc(it.id)}"${busy || (state.balance || 0) < (state.unlockXanax || 3) ? ' disabled' : ''}>Buy</button></span>` : `<span class="tmh-cc">${x.step || 0}/${x.total || 10}</span>`}</div>`;
     };
     // Only a few past cases at a time: fewer rows and fewer pictures to load. The case on screen always shows.
     // Developer mode also lists the cases that open later: the same Show more steps.
@@ -539,9 +553,13 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       if (groups.some((g) => g.hidden.includes(it))) return;
       rows += row(it);
       groups.forEach((g) => {
+        if (it !== g.last || g.list.length <= PAST_STEP) return;
         const n = g.hidden.length;
-        if (it === g.last && n)
-          rows += `<div class="tmh-cl tmh-more"><span></span><div class="tmh-cs">${g.v === 'past' ? `${n} more past ${n === 1 ? 'case' : 'cases'}` : `${n} more ${n === 1 ? 'case opens' : 'cases open'} later`}</div><span class="tmh-cc"><button class="go" data-act="more" data-v="${g.v}">Show more</button></span></div>`;
+        const k = n || g.list.length;
+        const more = n ? ' more' : '';
+        const text = g.v === 'past' ? `${k}${more} past ${k === 1 ? 'case' : 'cases'}` : `${k}${more} ${k === 1 ? 'case opens' : 'cases open'} later`;
+        const btn = (act, label) => `<button class="go" data-act="${act}" data-v="${g.v}">${label}</button>`;
+        rows += `<div class="tmh-cl tmh-more" data-g="${g.v}"><span></span><div class="tmh-cs">${text}</div><span class="tmh-cc">${n ? btn('more', 'Show more') : ''}${g.shown > PAST_STEP ? btn('less', 'Show less') : ''}${n ? btn('all', 'Show all') : ''}</span></div>`;
       });
     });
     const msg = caseMsg ? `<div style="margin-top:8px">${caseMsg}</div>` : '';
@@ -683,7 +701,7 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       // A refresh rebuilds the panel: keep the "Previous story" fold as the player left it.
       p.addEventListener('toggle', (e) => {
         if (e.target.classList && e.target.classList.contains('tmh-old')) storyOpen = e.target.open;
-        if (e.target.classList && e.target.classList.contains('tmh-rd')) rdShut[e.target.open ? 'delete' : 'add'](e.target.dataset.v);
+        if (e.target.classList && e.target.classList.contains('tmh-rd')) rdOpen[e.target.open ? 'add' : 'delete'](e.target.dataset.v);
       }, true);
       p.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && e.target.id === 'tmh-ans') act('answer');
@@ -775,10 +793,15 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       zoom = what === 'zoom' ? val : '';
       return render();
     }
-    if (what === 'more') {
-      if (val === 'fut') futShown += PAST_STEP;
-      else pastShown += PAST_STEP;
-      return render();
+    if (what === 'more' || what === 'less' || what === 'all') {
+      const next = (n) => (what === 'more' ? n + PAST_STEP : what === 'all' ? Infinity : PAST_STEP);
+      if (val === 'fut') futShown = next(futShown);
+      else pastShown = next(pastShown);
+      render();
+      // A shorter list moves the page: keep the buttons in view.
+      const row = what === 'less' && document.querySelector(`#tmh .tmh-more[data-g="${val}"]`);
+      if (row) row.scrollIntoView({ block: 'nearest' });
+      return;
     }
     if (what === 'star') {
       const fb = document.getElementById('tmh-fb');
@@ -873,6 +896,14 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
           busy = false;
           return act('play', val); // open the bought case at once
         }
+      } else if (what === 'refund') {
+        render();
+        if (replay === val) {
+          replay = ''; // the case on screen locks again: go to the case of this week
+          store.set('tmh.replay', '');
+        }
+        r = await http('POST', '/dev', { act: 'refund', refund: val, case: replay });
+        caseMsg = r.error ? bad(r.error) : good(r.done || 'Done.');
       } else if (what === 'buy') {
         const c = state && state.case;
         const tier = c && c.nextHint ? c.nextHint.tier : 0;
