@@ -10,9 +10,10 @@
 <li><b>Clues are on public Torn pages</b> that you open yourself.</li>
 <li><b>Unlimited answers.</b> More than 5 answers in 1 minute: wait 1 minute.</li>
 <li><b>Credits:</b> purchase credits with Xanax: 1 Xanax = 1 credit. Xanax sent to <a href="https://www.torn.com/profiles.php?XID=2805199">KamiRen</a> with the message <b>mystery hunt minigame</b> (not case sensitive) counts as a credit purchase, approximately 5 minutes later. Xanax sent without the message counts as a donation.</li>
-<li><b>Hints:</b> Hint 1 costs 1 credit (a small push), Hint 2 costs 2 credits (the Torn page), Hint 3 costs 3 credits (the answer). Buy each hint with the Buy button. Credits that you do not spend stay for later.</li>
+<li><b>Hints:</b> Hint 1 costs 1 credit (a first clue), Hint 2 costs 2 credits (a stronger clue), Hint 3 costs 3 credits (the answer). Buy each hint with the Buy button. One press buys one hint. Credits that you do not spend stay for later.</li>
 <li><b>Demo case:</b> always open, all chapters open, free hints, no leaderboard.</li>
 <li><b>Leaderboard</b> by finish time. The solution shows when the case closes.</li>
+<li><b>Rating:</b> after you solve a case, give it 1 to 5 stars and feedback (optional).</li>
 <li><b>Past cases:</b> buy a past case for 3 credits with its Buy button. All chapters open. Replays are not on the leaderboard.</li>
 </ul>
 <h2>Start</h2>
