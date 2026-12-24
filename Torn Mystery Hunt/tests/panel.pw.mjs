@@ -24,6 +24,7 @@ const base = {
 base.live = { id: 'c002', no: 2, title: 'The Sleeping Guard', status: 'open', start: now - 3600e3, closes: now + 5 * 86400e3, open: 2, step: 2, total: 10, doneAt: null };
 base.demo = { id: 'demo', no: 0, title: 'The Silent Watcher', status: 'demo', start: 0, closes: 0, open: 5, step: 0, total: 10, doneAt: null };
 base.next = { title: 'The Bitter Gift', start: now + 4 * 86400e3 };
+base.stars = { demo: { avg: 5, n: 1 }, c002: { avg: 4.3, n: 12 } };
 base.resume = { ...base.live, id: '' };
 // A 1x1 grey JPEG: the server sends each case picture as a data URL.
 const PIC = 'data:image/gif;base64,R0lGODlhAQABAIAAAICAgP///yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==';
@@ -118,6 +119,7 @@ async function common(page, name) {
   await page.waitForTimeout(200);
   check(urls.some((u) => u.startsWith('POST') && u.includes('/unlock')) && urls.some((u) => u.includes('/state?case=c001')), 'Buy past case: ' + urls.slice(-3).join(' | '));
   await page.click('#tmh [data-act="copy"]');
+  await page.waitForSelector('#tmh .tmh-cred .ok');
   await page.waitForTimeout(100);
   check((await page.textContent('#tmh')).includes('Message copied to clipboard'), 'Copy message');
   const cy = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-copy > *')].map((x) => { const b = x.getBoundingClientRect(); return [b.left, b.top + b.height / 2]; }));
@@ -191,7 +193,30 @@ Object.assign(solved.case, { doneAt: now - 60e3, step: 10, current: null, chapte
   await page.waitForTimeout(200);
   check(urls.some((u) => u.includes('/rate') && u.includes('"stars":4') && u.includes('Nice story')), 'rate request: ' + urls.slice(-2).join(' | '));
   check((await page.textContent('#tmh')).includes('Thank you for the rating.'), 'rating result');
+  // The message is in the vertical middle of its button (rating and Copy message).
+  await page.click('#tmh [data-act="copy"]');
+  await page.waitForSelector('#tmh .tmh-cred .ok');
+  const off = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-copy')].map((e) => { const m = (x) => { const r = x.getBoundingClientRect(); return r.top + r.height / 2; }; const t = e.querySelector('.ok'); return t ? Math.abs(m(t) - m(e.querySelector('button'))) : 99; }));
+  check(off.length === 2 && off.every((d) => d <= 1), 'message not in the middle of the button: ' + off);
+  // The average rating shows on the rated cases only; a case row reacts to the mouse.
+  const rows = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-cl')].map((r) => r.querySelector('b').textContent + ':' + ((r.querySelector('.tmh-avg') || {}).textContent || '')));
+  check(rows.includes('The Silent Watcher:5.0') && rows.includes('The Sleeping Guard:4.3') && rows.includes('Old One:'), 'case stars: ' + rows);
+  const look = () => page.evaluate(() => { const r = document.querySelector('#tmh .tmh-cl'); return getComputedStyle(r).backgroundColor + getComputedStyle(r.querySelector('.tmh-ci')).transform; });
+  const still = await look();
+  await page.hover('#tmh .tmh-cl');
+  await page.waitForTimeout(300);
+  check((await look()) !== still, 'no hover animation on a case row');
   await common(page, 'solved-rate');
+  await browser.close();
+}
+for (const [min, locked] of [[5, false], [-1, true]]) { // the rating can change for 15 minutes only
+  const st = clone(solved);
+  st.case.rating = { stars: 3, text: 'My words', until: Date.now() + min * 60e3 };
+  const { browser, page } = await open(390, st);
+  await page.waitForSelector('#tmh .tmh-stars');
+  const t = await page.textContent('#tmh');
+  check(!!(await page.$('#tmh [data-act="rate"]')) !== locked && t.includes('You can change your rating until') !== locked && t.includes('My words') && (await page.locator('#tmh .tmh-stars .tmh-star.on').count()) === 3, 'rating time, locked=' + locked);
+  await common(page, 'rating-' + (locked ? 'locked' : 'open'));
   await browser.close();
 }
 const big = clone(base);
@@ -218,13 +243,12 @@ devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, l
   check(urls.some((u) => u.includes('/dev') && u.includes('"act":"hint"')), 'dev button did not call /dev');
   const dt = await page.textContent('#tmh');
   check((await page.locator('#tmh .tmh-lb tbody tr').count()) >= 7 && dt.includes('(sample, only developers see this row)'), 'dev sample players on the board');
-  check(dt.includes('Ratings and feedback') && dt.includes('The Sleeping Guard: 4.5 of 5 (2 ratings)'), 'dev ratings list');
+  check(dt.includes('Ratings and feedback') && /The Sleeping Guard\s*4\.5\s*\(2 ratings\)/.test(dt), 'dev ratings list');
   // Developer mode: all cases open. The unbought past case has no Buy, the later cases are playable rows, 3 at first.
   check(!(await page.$('#tmh [data-act="unlock"][data-v="c001"]')) && !!(await page.$('#tmh .tmh-cl[data-act="play"][data-v="c001"]')), 'dev: past case without Buy');
   check((await page.locator('#tmh .tmh-cl[data-act="play"][data-v^="c00"]').count()) >= 5 && dt.includes('Later 3') && !dt.includes('Later 6') && dt.includes('2 more cases open later'), 'dev: later cases listed, 3 at first');
   await page.click('#tmh [data-act="more"][data-v="fut"]');
   check((await page.textContent('#tmh')).includes('Later 7'), 'dev: Show more for later cases');
-  await page.click("#tmh .tmh-rd summary");
   check((await page.textContent('#tmh')).includes('Great'), 'dev feedback text');
   await browser.close();
 }

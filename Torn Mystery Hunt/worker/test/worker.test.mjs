@@ -41,6 +41,7 @@ function fakeTorn(url, init) {
   if (!id) body = { error: { code: 2, error: "Incorrect key" } };
   else if (u.pathname === "/v2/user") body = { profile: { id, name: id === 123 ? "Alex" : "KamiRen", property: { id: 1, name: "Private Island" } }, faction: null, job: { name: "Oil Rig" } };
   else if (u.pathname === "/v2/user/basic") body = { profile: { id } };
+  else if (/^\/v2\/user\/\d+\/basic$/.test(u.pathname)) body = { profile: { id: Number(u.pathname.split("/")[3]), name: "NewTester" } };
   else if (u.pathname === "/v2/user/events") body = { events: EVENTS };
   return Promise.resolve(new Response(JSON.stringify(body)));
 }
@@ -403,12 +404,32 @@ test("ratings: only a player who solved the case rates it; developers see rating
   assert.match((await call(env, "POST", "/rate", "aaaaaaaaaaaaaaaa", { stars: 9 })).error, /1 to 5/);
   const r = await call(env, "POST", "/rate", "aaaaaaaaaaaaaaaa", { stars: 4, text: "  Good   story,\n hard step 2 " });
   assert.equal(r.ok, true);
-  assert.deepEqual(r.state.case.rating, { stars: 4, text: "Good story, hard step 2" });
+  const until = r.state.case.rating.until;
+  assert.ok(Math.abs(until - Date.now() - 15 * 60000) < 5000);
+  assert.deepEqual(r.state.case.rating, { stars: 4, text: "Good story, hard step 2", until });
+  assert.deepEqual(r.state.stars, { c1: { avg: 4, n: 1 } }); // all players see the average
   assert.equal(r.state.ratings, undefined); // a normal player does not see the list
   await call(env, "POST", "/rate", "aaaaaaaaaaaaaaaa", { stars: 5, text: "Changed my mind" }); // a second rating replaces the first
   const o = await call(env, "GET", "/state", "oooooooooooooooo");
   assert.equal(o.ratings.length, 1);
   assert.deepEqual({ ...o.ratings[0], list: o.ratings[0].list.map((x) => [x.name, x.stars, x.text]) }, { id: "c1", title: "The Potato Camera", n: 1, avg: 5, list: [["Alex", 5, "Changed my mind"]] });
+  // 15 minutes after the first rating, the rating is final (a change does not start the time again).
+  env.DB.raw.prepare("UPDATE ratings SET at = at - ?").run(15 * 60000 + 1000);
+  const late = await call(env, "POST", "/rate", "aaaaaaaaaaaaaaaa", { stars: 1, text: "Too late" });
+  assert.match(late.error, /15 minutes/);
+  assert.equal(late.state.case.rating.stars, 5);
+  // A rating of a case that opens later (a developer can give it) does not go to the players.
+  env.DB.raw.prepare("INSERT INTO cases (id, start, data) VALUES ('c5', ?, ?)").run(Date.now() + 20 * DAY, JSON.stringify(CASE));
+  env.DB.raw.prepare("INSERT INTO ratings (case_id, player, stars, text, at) VALUES ('c5', 2805199, 3, '', 1)").run();
+  assert.deepEqual(Object.keys((await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).stars), ["c1"]);
+});
+
+test("a tester who did not open the game shows with the Torn name", async () => {
+  const { env } = setup(-1000);
+  const r = await call(env, "POST", "/dev", "oooooooooooooooo", { act: "adddev", player: "3792311" });
+  assert.deepEqual(r.state.devs, [{ id: 3792311, name: "NewTester" }]);
+  await env.DB.prepare("UPDATE players SET name = '' WHERE id = 3792311").run();
+  assert.deepEqual((await call(env, "GET", "/state", "oooooooooooooooo")).devs, [{ id: 3792311, name: "NewTester" }]);
 });
 
 test("developers can play each case: a past case without a purchase and a case that opens later; players cannot", async () => {

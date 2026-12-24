@@ -78,6 +78,16 @@ async function devList(env) {
   return out;
 }
 
+// A tester who did not open the game yet has no row in players: read the public name from Torn one time.
+async function devNames(env, key, fetcher) {
+  for (const d of await devList(env)) {
+    if (d.name) continue;
+    const b = await torn("/user/" + d.id + "/basic", key, fetcher).catch(() => null);
+    const name = b && b.profile && b.profile.name;
+    if (name) await env.DB.prepare("INSERT INTO players (id, name, slots, checked) VALUES (?, ?, '{}', 0) ON CONFLICT(id) DO UPDATE SET name = excluded.name").bind(d.id, name).run();
+  }
+}
+
 async function meta(env, k) {
   const r = await env.DB.prepare("SELECT v FROM meta WHERE k = ?").bind(k).first();
   return r ? r.v : null;
@@ -166,7 +176,6 @@ async function summary(env, c, me, now) {
   return { id: c.id, no: caseNo(c.id), title: c.data.title, status: k.status, start: c.start, closes: k.closes, open: Math.min(k.open, 5), nextOpen: k.nextOpen, step: pr.step, total: flatSteps(c.data).length, doneAt: pr.done_at || null };
 }
 
-// Closed public cases, newest first, with the player's unlock state.
 // Developers only: all cases that open later, with the developer's progress.
 async function futureList(env, me, now) {
   const r = await env.DB.prepare("SELECT id, start, json_extract(data, '$.title') AS title FROM cases WHERE start > ? ORDER BY start ASC LIMIT 100").bind(now).all();
@@ -178,6 +187,7 @@ async function futureList(env, me, now) {
   return rows.map((x) => ({ id: x.id, no: caseNo(x.id), title: x.title, start: x.start, step: (mine.get(x.id) || {}).step || 0, total: total.get(x.id) || 10, doneAt: (mine.get(x.id) || {}).done_at || null }));
 }
 
+// Closed public cases, newest first, with the player's unlock state.
 async function past(env, me, now) {
   const r = await env.DB.prepare("SELECT id, start, json_extract(data, '$.title') AS title FROM cases WHERE start <= ? ORDER BY start DESC LIMIT 50").bind(now - CASE_DAYS * DAY).all();
   const u = await env.DB.prepare("SELECT case_id, at FROM unlocks WHERE player = ?").bind(me.id).all();
@@ -221,6 +231,8 @@ export async function history(env, pid, limit = 50) {
 const changes = (r) => (r && r.meta ? r.meta.changes : r && r.changes) || 0;
 
 // Ratings: a player who solved a case can give 1-5 stars and a short text. Developers see all of them, per case.
+// "at" is the time of the first rating: the player can change the rating for 15 minutes after it.
+const RATE_EDIT = 15 * 60000;
 export async function rate(env, me, body, now) {
   const { cur } = await pick(env, me, now, (body && body.case) || "");
   if (!cur) return { error: "No case is open." };
@@ -229,10 +241,16 @@ export async function rate(env, me, body, now) {
   const stars = Math.round(Number(body && body.stars));
   if (!(stars >= 1 && stars <= 5)) return { error: "Select 1 to 5 stars." };
   const text = String((body && body.text) || "").replace(/\s+/g, " ").trim().slice(0, 500);
-  await env.DB.prepare("INSERT INTO ratings (case_id, player, stars, text, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(case_id, player) DO UPDATE SET stars = excluded.stars, text = excluded.text, at = excluded.at")
-    .bind(cur.id, me.id, stars, text, now)
+  const r = await env.DB.prepare("INSERT INTO ratings (case_id, player, stars, text, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(case_id, player) DO UPDATE SET stars = excluded.stars, text = excluded.text WHERE ratings.at > ?")
+    .bind(cur.id, me.id, stars, text, now, now - RATE_EDIT)
     .run();
+  if (!changes(r)) return { error: "You can change a rating only for 15 minutes." };
   return { ok: true, done: "Thank you for the rating." };
+}
+// The average rating of each open or past case, for all players: { id: { avg, n } }. Later cases stay out.
+async function starsOf(env, now) {
+  const r = await env.DB.prepare("SELECT r.case_id AS id, AVG(r.stars) AS avg, COUNT(*) AS n FROM ratings r JOIN cases c ON c.id = r.case_id WHERE c.start <= ? GROUP BY r.case_id").bind(now).all();
+  return Object.fromEntries((r.results || []).map((x) => [x.id, { avg: Math.round(x.avg * 10) / 10, n: x.n }]));
 }
 async function ratingsList(env) {
   const r = await env.DB.prepare(
@@ -277,7 +295,7 @@ export async function state(env, me, now, want = "") {
   // The script asks with ?case=<id> (or ?case=live for the weekly case) only when a case is on screen.
   if (want && cur) await env.DB.prepare("INSERT INTO active (player, case_id) VALUES (?, ?) ON CONFLICT(player) DO UPDATE SET case_id = excluded.case_id").bind(me.id, replay ? cur.id : "live").run();
   // Independent reads go to the database at the same time: one wait in place of ten.
-  const [ownerKey, balance, hist, devs, clueErr, pastList, demoSum, liveSum, last, ratings] = await Promise.all([
+  const [ownerKey, balance, hist, devs, clueErr, pastList, demoSum, liveSum, last, ratings, stars] = await Promise.all([
     meta(env, "owner_key"),
     balanceOf(env, me.id),
     history(env, me.id),
@@ -288,6 +306,7 @@ export async function state(env, me, now, want = "") {
     summary(env, live, me, now),
     env.DB.prepare("SELECT case_id FROM active WHERE player = ?").bind(me.id).first(),
     devOn ? ratingsList(env) : undefined,
+    starsOf(env, now),
   ]);
   const future = devOn ? await futureList(env, me, now) : undefined;
   const out = {
@@ -306,6 +325,7 @@ export async function state(env, me, now, want = "") {
     clueErrors: isOwner ? JSON.parse(clueErr || "[]") : undefined,
     ratings, // developers only: ratings and feedback per case
     future, // developers only: all cases that open later (playable for them)
+    stars, // average rating per case, for the Cases list
     past: pastList,
     demo: demoSum,
     live: liveSum,
@@ -340,8 +360,8 @@ export async function state(env, me, now, want = "") {
   c.chapters = outline.filter(Boolean);
   if (pr.done_at) {
     c.doneAt = pr.done_at;
-    const my = await env.DB.prepare("SELECT stars, text FROM ratings WHERE case_id = ? AND player = ?").bind(cur.id, me.id).first();
-    c.rating = my ? { stars: my.stars, text: my.text || "" } : null;
+    const my = await env.DB.prepare("SELECT stars, text, at FROM ratings WHERE case_id = ? AND player = ?").bind(cur.id, me.id).first();
+    c.rating = my ? { stars: my.stars, text: my.text || "", until: my.at + RATE_EDIT } : null;
     c.place = c.board.findIndex((b) => b.id === me.id) + 1 || null;
     c.outro = fill(cur.data.outro, me.slots);
   }
@@ -682,6 +702,7 @@ export default {
       if (req.method === "GET" && url.pathname === "/state") {
         const last = Number((await meta(env, "events_at")) || 0);
         if (now - last > POLL_GAP && ctx && ctx.waitUntil) ctx.waitUntil(poll(env, now, fetcher).catch(() => {}));
+        if (String(me.id) === String(env.OWNER)) await devNames(env, key, fetcher);
         return json(await state(env, me, now, url.searchParams.get("case") || ""));
       }
       // Each action answers with the new state, so the panel needs no second request.
@@ -706,6 +727,7 @@ export default {
         // The answer carries the new state, so the panel needs no second request.
         const body = await req.json().catch(() => ({}));
         const r = await dev(env, me, body, now);
+        if (body.act === "adddev" && r.ok) await devNames(env, key, fetcher);
         return json({ ...r, state: await state(env, me, Date.now(), body.case || "") });
       }
       if (req.method === "POST" && url.pathname === "/owner") return ownerKey(env, me, await req.json().catch(() => ({})), fetcher);
