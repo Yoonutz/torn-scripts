@@ -245,6 +245,20 @@ devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, l
   const { browser, page, urls } = await open(1280, devState);
   await page.waitForSelector('#tmh-devsw');
   check(!(await page.$('#tmh [data-act="dev"]')), 'dev buttons show while dev mode is off');
+  // Home and Developer mode: a clear space between them and the same sequence, also after the Home page.
+  const links = async (when) => {
+    for (const w of [1280, 390, 320]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      const g = await page.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const d = r('#tmh-devsw'), h = r('#tmh-home'); return [h.left - d.right, h.top + h.height / 2 - d.top - d.height / 2, h.right - innerWidth]; });
+      check(g[0] >= 13 && g[0] <= 16 && Math.abs(g[1]) < 1 && g[2] <= 0, `Home and Developer mode, ${when} @${w}: ${g}`);
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+  await links('first');
+  await page.click('#tmh-home');
+  await page.click('#tmh .tmh-go button');
+  await page.waitForSelector('#tmh-home');
+  await links('after the Home page');
   await page.click('#tmh-devsw');
   await page.click('#tmh [data-act="dev"]');
   await page.waitForTimeout(300);

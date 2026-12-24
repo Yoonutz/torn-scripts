@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.47
+// @version      1.0.48
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.47';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.48';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -167,7 +167,8 @@
 #tmh .off{opacity:.45}
 .tmh-devsw{float:right;cursor:pointer;font-size:12px;line-height:24px;color:#9a9a9a}
 .tmh-devsw b{color:#8fc45a}
-#tmh-home{float:right;margin-left:14px;font-size:12px;line-height:24px;color:#7fb0e6;text-decoration:none;cursor:pointer}
+#tmh-home+.tmh-devsw{margin-right:14px}
+#tmh-home{float:right;font-size:12px;line-height:24px;color:#7fb0e6;text-decoration:none;cursor:pointer}
 #tmh .devrow{display:flex;gap:6px;flex-wrap:wrap}
 #tmh .tmh-lbw{border-radius:5px;overflow:hidden;background:#333;box-shadow:0 1px 3px rgba(0,0,0,.5);color:#ddd}
 #tmh .tmh-lbh{background:linear-gradient(#555,#333);color:#fff;font-weight:bold;padding:0 10px;line-height:30px;border-bottom:1px solid #222}
@@ -420,7 +421,10 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       if (old) old.remove();
       return;
     }
-    if (old) return;
+    if (old) {
+      if (host.firstChild !== old) host.insertBefore(old, host.firstChild); // always at the right end, after Developer mode
+      return;
+    }
     const a = document.createElement('a');
     a.id = 'tmh-home';
     a.href = HASH;
@@ -879,8 +883,8 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     }
     p.innerHTML = `<div class="h"><span class="tmh-ico">${ICON.now}</span> <span>Mystery Hunt${state && state.player ? ' · ' + esc(state.player.name) : ''}</span><button class="x" data-act="close" title="Close">${ICON.close}</button></div><div class="b">${b}</div>${zoomBox()}`;
     if (p.classList.contains('pg')) tornLook(p);
-    homeLink();
     devSwitch();
+    homeLink();
     caseScroll(menuY);
     const q2 = document.getElementById('tmh-q');
     if (q2 && qSel) {
