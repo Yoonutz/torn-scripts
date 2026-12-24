@@ -459,3 +459,21 @@ test("developers can play each case: a past case without a purchase and a case t
   s = await call(env, "GET", "/state", "oooooooooooooooo");
   assert.equal(s.future.find((f) => f.id === "c4").step, 1);
 });
+
+test("developer refund: the past case locks again and the credits return one time; players cannot refund", async () => {
+  const { env } = setup(-20 * DAY);
+  const own = "oooooooooooooooo";
+  await call(env, "POST", "/dev", own, { act: "balance" });
+  assert.equal((await call(env, "POST", "/unlock", own, { case: "c1" })).balance, 3);
+  await call(env, "POST", "/dev", own, { act: "solveall", case: "c1" });
+  assert.equal((await call(env, "POST", "/rate", own, { case: "c1", stars: 4 })).ok, true);
+  const r = await call(env, "POST", "/dev", own, { act: "refund", refund: "c1" });
+  for (const t of ["progress", "hints", "step_log", "ratings", "unlocks"]) assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM " + t).get().n, 0, t);
+  assert.equal(r.ok, true);
+  assert.equal(r.state.balance, 6);
+  assert.equal(r.state.past[0].unlocked, false);
+  const again = await call(env, "POST", "/dev", own, { act: "refund", refund: "c1" });
+  assert.match(again.error, /did not buy/);
+  assert.equal(again.state.balance, 6);
+  assert.match((await call(env, "POST", "/dev", "aaaaaaaaaaaaaaaa", { act: "refund", refund: "c1" })).error, /Only the game owner/);
+});

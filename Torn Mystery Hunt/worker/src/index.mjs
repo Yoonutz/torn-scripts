@@ -4,7 +4,7 @@
 //   GET  /state                        Authorization: ApiKey <player public key>; case, step, hints, board
 //   POST /answer   { answer }          same auth; checks one answer (more than 5 a minute -> 1 minute wait)
 //   POST /owner    { key }             owner only: saves the Limited key that reads hint payments
-//   POST /dev      { act, case }       owner only: developer tools (free hint, solve step, unlock all, reset)
+//   POST /dev      { act, case }       owner only: developer tools (free hint, solve step, unlock all, refund, reset)
 //   ?case=<id> on /state and /answer: replay a closed case the player unlocked (3x Xanax, "minigame case N")
 //   POST /hint     { case }            spends the Xanax hint balance on the next hint of the current step
 //   POST /unlock   { case }            spends 3 credits of the balance on a past (closed) case
@@ -582,6 +582,16 @@ export async function dev(env, me, body, now) {
     const list = await past(env, me, now);
     for (const p of list) await env.DB.prepare("INSERT OR IGNORE INTO unlocks (case_id, player, at) VALUES (?, ?, ?)").bind(p.id, me.id, now).run();
     return { ok: true, done: "Unlocked " + list.length + " closed case(s)." };
+  }
+  if (act === "refund") {
+    // A bought past case goes back to its first state: locked, credits returned, no progress, hints or rating of this player.
+    const id = String((body && body.refund) || "");
+    const d = await env.DB.prepare("DELETE FROM unlocks WHERE case_id = ? AND player = ?").bind(id, me.id).run();
+    if (!changes(d)) return { error: "You did not buy this case." };
+    await env.DB.prepare("INSERT INTO balance (player, xanax) VALUES (?, ?) ON CONFLICT(player) DO UPDATE SET xanax = xanax + excluded.xanax").bind(me.id, UNLOCK_XANAX).run();
+    const mine = ["progress", "hints", "step_log", "ratings", "active"].map((t) => env.DB.prepare("DELETE FROM " + t + " WHERE case_id = ? AND player = ?").bind(id, me.id));
+    await env.DB.batch([...mine, env.DB.prepare("DELETE FROM meta WHERE k = ?").bind("dev:" + id + ":" + me.id)]);
+    return { ok: true, done: "Case locked again. You got " + UNLOCK_XANAX + " credits." };
   }
   const { cur, replay } = await pick(env, me, now, (body && body.case) || "");
   if (!cur) return { error: "No case." };
