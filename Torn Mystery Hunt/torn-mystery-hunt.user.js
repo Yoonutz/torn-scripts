@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.46
+// @version      1.0.47
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.46';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.47';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -733,29 +733,31 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     if (items.length) h += blackBox('Cases', caseList(items, replay, !hints));
     return h;
   }
+  // The cases that the player started, did not solve, and can open.
+  const openCases = () => caseItems().filter((it) => it.id !== null && (!it.lock || it.open) && part(it) > 0 && !it.x.doneAt);
   // The Home page: the welcome text, what to do and the key facts. It shows one time after the first key, until the player starts a case.
   function homeView() {
-    const c = state.case;
     const live = state.live && state.live.status === 'open' ? state.live : null;
+    const on = openCases();
     const go = [];
-    if (c && c.step && !c.doneAt) go.push([replay, 'Continue: ' + c.title]);
-    if (live && !live.doneAt && !go.some(([id]) => id === '')) go.push(['', (live.step ? 'Continue: ' : 'Start: ') + live.title]);
-    if (state.demo && !go.some(([id]) => id === 'demo')) go.push(['demo', 'Try the demo case']);
+    if (on.length) go.push(['resume', '', 'Continue an open case']);
+    if (live && !live.doneAt && !on.some((it) => it.id === '')) go.push(['play', '', 'Start: ' + live.title]);
+    if (state.demo && !on.some((it) => it.id === 'demo')) go.push(['play', 'demo', 'Try the demo case']);
     const p = state.prices || [1, 2, 3];
     const facts = [
+      ['Demo case', 'Free and always open. Its hints are free too.'],
       ['New case', 'Each Monday at 00:00 TCT. A case stays open for 6 days.'],
       ['Chapters', 'They open day by day, at 00:00 TCT. An open chapter stays open until the case closes.'],
       ['Answers', 'As many as you want. After 5 answers in 1 minute, wait 1 minute.'],
       ['Hints', `3 for each question. They cost ${p[0]}, ${p[1]} and ${p[2]} credits. 1 Xanax = 1 credit.`],
-      ['Past cases', `${credits(state.unlockXanax || 3)} for each case. All chapters are open.`],
-      ['Demo case', 'Free and always open. Its hints are free too.'],
+      ['Past cases', 'Cases that you did not solve in time are locked. You can unlock them with credits.'],
     ];
     const hello = `<div class="tmh-home"><div class="tmh-top">${caseImg({ id: 'demo' })}<div class="tmh-main"><b class="tmh-hi1">Hello, ${esc(state.player ? state.player.name : 'detective')}.</b>
 <span class="tmh-par">This is a journey through the dark streets of Torn City. A guard sleeps until noon, and the safe stands open. A parcel leaves the depot and does not arrive. The police have no time for one more case.</span>
 <span class="tmh-par">Thus, the case is yours. From today, you are the detective. Each case is a story, and you are in it. The stories use your name, property, faction and job.</span>
 <span class="tmh-par">The clues are on the Torn pages that you open each day. Follow them, and close the case before it closes on you.</span></div></div><hr class="tmh-hr">
 <div class="tmh-lab2">What you do</div><ol><li>Read the story and the question.</li><li>Find the answer on a Torn page, for example a shop or an item.</li><li>Type the answer. If it is correct, the story continues.</li><li>Solve all chapters before the case closes. The leaderboard shows your finish time.</li></ol>
-<div class="tmh-go">${go.map(([id, label]) => `<button class="go" data-act="play" data-v="${esc(id)}">${esc(label)}</button>`).join('')}</div></div>`;
+<div class="tmh-go">${go.map(([what, id, label]) => `<button class="go" data-act="${what}" data-v="${esc(id)}">${esc(label)}</button>`).join('')}</div></div>`;
     return blackBox('Welcome', hello) + blackBox('Key facts', facts.map(([k, v]) => `<div class="tmh-kf"><b>${k}</b><span>${v}</span></div>`).join(''));
   }
   function gameView() {
@@ -1001,6 +1003,20 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       t.classList.remove('hit');
       void t.offsetWidth; // start the color again on a second click
       t.classList.add('hit');
+      return;
+    }
+    if (what === 'resume') {
+      // One open case: open it. More than one: go to the Cases list, which shows only the cases in progress.
+      const on = openCases();
+      if (on.length < 2) return act('play', on.length ? on[0].id : '');
+      home = false;
+      store.set('tmh.home', false);
+      caseQ = '';
+      caseF.clear();
+      caseF.add('now');
+      render();
+      const bar = document.querySelector('#tmh .tmh-fbar');
+      if (bar) bar.closest('.tmh-box').scrollIntoView({ block: 'center' });
       return;
     }
     if (what === 'play' || what === 'live') {
