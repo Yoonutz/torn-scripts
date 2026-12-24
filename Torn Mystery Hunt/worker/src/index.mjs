@@ -8,6 +8,8 @@
 //   ?case=<id> on /state and /answer: replay a closed case the player unlocked (3x Xanax, "minigame case N")
 //   POST /hint     { case }            spends the Xanax hint balance on the next hint of the current step
 //   POST /unlock   { case }            spends 3 credits of the balance on a past (closed) case
+//   POST /rate     { case, stars, text } a player who solved the case rates it (1-5 stars, feedback)
+//   POST /hint, /answer, /unlock, /rate answer with { ..., state } (no second request)
 //   GET  /pic?id=<case id>             no key (a case after the next one: owner or tester key): { src } = the case picture as a data URL (D1 table pics;
 //                                      the first call copies it from the public repo, pics/<id>.jpg,
 //                                      or the shared pics/case.jpg when the case has no own picture)
@@ -202,6 +204,36 @@ export async function history(env, pid, limit = 50) {
   return out.sort((a, b) => b.at - a.at).slice(0, limit);
 }
 
+const changes = (r) => (r && r.meta ? r.meta.changes : r && r.changes) || 0;
+
+// Ratings: a player who solved a case can give 1-5 stars and a short text. Developers see all of them, per case.
+export async function rate(env, me, body, now) {
+  const { cur } = await pick(env, me, now, (body && body.case) || "");
+  if (!cur) return { error: "No case is open." };
+  const pr = await progress(env, cur.id, me.id);
+  if (!pr.done_at) return { error: "Solve the case first, then rate it." };
+  const stars = Math.round(Number(body && body.stars));
+  if (!(stars >= 1 && stars <= 5)) return { error: "Select 1 to 5 stars." };
+  const text = String((body && body.text) || "").replace(/\s+/g, " ").trim().slice(0, 500);
+  await env.DB.prepare("INSERT INTO ratings (case_id, player, stars, text, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(case_id, player) DO UPDATE SET stars = excluded.stars, text = excluded.text, at = excluded.at")
+    .bind(cur.id, me.id, stars, text, now)
+    .run();
+  return { ok: true, done: "Thank you for the rating." };
+}
+async function ratingsList(env) {
+  const r = await env.DB.prepare(
+    "SELECT r.case_id AS id, json_extract(c.data, '$.title') AS title, r.player, pl.name, r.stars, r.text, r.at FROM ratings r LEFT JOIN cases c ON c.id = r.case_id LEFT JOIN players pl ON pl.id = r.player ORDER BY r.at DESC LIMIT 300",
+  ).all();
+  const by = {};
+  for (const x of r.results || []) {
+    const c = (by[x.id] = by[x.id] || { id: x.id, title: x.title || x.id, n: 0, sum: 0, list: [] });
+    c.n++;
+    c.sum += x.stars;
+    if (c.list.length < 20) c.list.push({ player: x.player, name: x.name || "", stars: x.stars, text: x.text || "", at: x.at });
+  }
+  return Object.values(by).map((c) => ({ id: c.id, title: c.title, n: c.n, avg: Math.round((c.sum / c.n) * 10) / 10, list: c.list }));
+}
+
 async function progress(env, caseId, pid) {
   const r = await env.DB.prepare("SELECT step, done_at, wait_until FROM progress WHERE case_id = ? AND player = ?").bind(caseId, pid).first();
   return r || { step: 0, done_at: null, wait_until: 0 };
@@ -230,26 +262,38 @@ export async function state(env, me, now, want = "") {
   // The last case that the player opened, on any device: the Home page offers "Continue" for it.
   // The script asks with ?case=<id> (or ?case=live for the weekly case) only when a case is on screen.
   if (want && cur) await env.DB.prepare("INSERT INTO active (player, case_id) VALUES (?, ?) ON CONFLICT(player) DO UPDATE SET case_id = excluded.case_id").bind(me.id, replay ? cur.id : "live").run();
+  // Independent reads go to the database at the same time: one wait in place of ten.
+  const [ownerKey, balance, hist, devs, clueErr, pastList, demoSum, liveSum, last, ratings] = await Promise.all([
+    meta(env, "owner_key"),
+    balanceOf(env, me.id),
+    history(env, me.id),
+    isOwner ? devList(env) : undefined,
+    isOwner ? meta(env, "clues_errors") : undefined,
+    past(env, me, now),
+    env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(DEMO).first().then((r) => summary(env, parseRow(r), me, now)),
+    summary(env, live, me, now),
+    env.DB.prepare("SELECT case_id FROM active WHERE player = ?").bind(me.id).first(),
+    devOn ? ratingsList(env) : undefined,
+  ]);
   const out = {
     player: { id: me.id, name: me.name },
-    owner: String(me.id) === String(env.OWNER),
-    ownerReady: !!(await meta(env, "owner_key")),
+    owner: isOwner,
+    ownerReady: !!ownerKey,
     prices: PRICES,
     next: next ? { id: next.id, title: next.data.title, start: next.start } : null,
     case: null,
     unlockPrice: UNLOCK_PRICE,
     unlockXanax: UNLOCK_XANAX,
-    balance: await balanceOf(env, me.id),
-    history: await history(env, me.id),
+    balance,
+    history: hist,
     dev: devOn ? DEV : undefined,
-    devs: isOwner ? await devList(env) : undefined,
-    clueErrors: isOwner ? JSON.parse((await meta(env, "clues_errors")) || "[]") : undefined,
-    past: await past(env, me, now),
-    // Home page: the demo case, the weekly case and the start of the next one.
-    demo: await summary(env, parseRow(await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(DEMO).first()), me, now),
-    live: await summary(env, live, me, now),
+    devs,
+    clueErrors: isOwner ? JSON.parse(clueErr || "[]") : undefined,
+    ratings, // developers only: ratings and feedback per case
+    past: pastList,
+    demo: demoSum,
+    live: liveSum,
   };
-  const last = await env.DB.prepare("SELECT case_id FROM active WHERE player = ?").bind(me.id).first();
   if (last) {
     const id = last.case_id;
     const row = id === "live" ? live : id === DEMO || (await unlocked(env, id, me.id)) ? parseRow(await env.DB.prepare("SELECT id, start, data FROM cases WHERE id = ?").bind(id).first()) : null;
@@ -280,6 +324,8 @@ export async function state(env, me, now, want = "") {
   c.chapters = outline.filter(Boolean);
   if (pr.done_at) {
     c.doneAt = pr.done_at;
+    const my = await env.DB.prepare("SELECT stars, text FROM ratings WHERE case_id = ? AND player = ?").bind(cur.id, me.id).first();
+    c.rating = my ? { stars: my.stars, text: my.text || "" } : null;
     c.place = c.board.findIndex((b) => b.id === me.id) + 1 || null;
     c.outro = fill(cur.data.outro, me.slots);
   }
@@ -290,7 +336,7 @@ export async function state(env, me, now, want = "") {
     const prev = steps[pr.step - 1];
     c.current = { label: s.label, sub: fill(s.step.sub || "", me.slots) || s.label, chapter: s.chapter + 1, title: s.title, locked: !chapterOpen(s.chapter, nCh, clock.open), opensAt: cur.start + chapterDay(s.chapter, nCh) * DAY };
     if (!c.current.locked) {
-      c.current.note = fill(s.step.note, me.slots);
+      c.current.note = fill((s.step.lead ? s.step.lead + " " : "") + s.step.note, me.slots);
       if (s.step.options) c.current.options = s.step.options;
       if (s.step.cards) c.current.cards = s.step.cards;
     }
@@ -431,7 +477,7 @@ export async function buyCase(env, me, caseId, now) {
 }
 
 // Buy the next hint of the current step with the Xanax balance: 1, 2 or 3 Xanax.
-export async function buyHint(env, me, want, now) {
+export async function buyHint(env, me, want, now, asked = 0) {
   const { cur, replay, demo } = await pick(env, me, now, want || "");
   if (!cur) return { error: "No case is open." };
   const clock = clockOf(cur, now, replay);
@@ -443,6 +489,7 @@ export async function buyHint(env, me, want, now) {
     // Demo hints are free: they only show how hints work.
     const got = await bought(env, cur.id, me.id, pr.step);
     if (got.length >= PRICES.length) return { error: "All 3 hints are open." };
+    if (asked && asked !== got.length + 1) return { error: "Hint " + asked + " is already open." };
     await env.DB.prepare("INSERT OR IGNORE INTO hints (case_id, player, step, tier, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, me.id, pr.step, got.length + 1, now).run();
     return { ok: true, tier: got.length + 1, balance: await balanceOf(env, me.id) };
   }
@@ -450,11 +497,18 @@ export async function buyHint(env, me, want, now) {
   const got = await bought(env, cur.id, me.id, pr.step);
   if (got.length >= PRICES.length) return { error: "All 3 hints are open." };
   const tier = got.length + 1;
+  // A second press (or a slow network) asks for a hint that is already open: no second payment.
+  if (asked && asked !== tier) return { error: "Hint " + asked + " is already open." };
   const price = PRICES[tier - 1];
+  if ((await balanceOf(env, me.id)) < price) return { error: "Not enough credits: Hint " + tier + " costs " + price + (price === 1 ? " credit." : " credits.") };
+  // The hint row first: two requests at the same time cannot both get it, so only one of them pays.
+  const ins = await env.DB.prepare("INSERT OR IGNORE INTO hints (case_id, player, step, tier, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, me.id, pr.step, tier, now).run();
+  if (!changes(ins)) return { error: "Hint " + tier + " is already open." };
   const r = await env.DB.prepare("UPDATE balance SET xanax = xanax - ? WHERE player = ? AND xanax >= ?").bind(price, me.id, price).run();
-  const changed = r && r.meta ? r.meta.changes : r && r.changes;
-  if (!changed) return { error: "Not enough credits: Hint " + tier + " costs " + price + (price === 1 ? " credit." : " credits.") };
-  await env.DB.prepare("INSERT OR IGNORE INTO hints (case_id, player, step, tier, at) VALUES (?, ?, ?, ?, ?)").bind(cur.id, me.id, pr.step, tier, now).run();
+  if (!changes(r)) {
+    await env.DB.prepare("DELETE FROM hints WHERE case_id = ? AND player = ? AND step = ? AND tier = ?").bind(cur.id, me.id, pr.step, tier).run();
+    return { error: "Not enough credits: Hint " + tier + " costs " + price + (price === 1 ? " credit." : " credits.") };
+  }
   return { ok: true, tier, balance: await balanceOf(env, me.id) };
 }
 
@@ -614,17 +668,23 @@ export default {
         if (now - last > POLL_GAP && ctx && ctx.waitUntil) ctx.waitUntil(poll(env, now, fetcher).catch(() => {}));
         return json(await state(env, me, now, url.searchParams.get("case") || ""));
       }
+      // Each action answers with the new state, so the panel needs no second request.
+      const withState = async (r, want) => json({ ...r, state: await state(env, me, Date.now(), want) });
       if (req.method === "POST" && url.pathname === "/answer") {
         const body = await req.json().catch(() => ({}));
-        return json(await answer(env, me, body.answer, now, body.case || ""));
+        return withState(await answer(env, me, body.answer, now, body.case || ""), body.case || "");
       }
       if (req.method === "POST" && url.pathname === "/unlock") {
         const body = await req.json().catch(() => ({}));
-        return json(await buyCase(env, me, body.case, now));
+        return withState(await buyCase(env, me, body.case, now), String(body.case || ""));
       }
       if (req.method === "POST" && url.pathname === "/hint") {
         const body = await req.json().catch(() => ({}));
-        return json(await buyHint(env, me, body.case || "", now));
+        return withState(await buyHint(env, me, body.case || "", now, Number(body.tier) || 0), body.case || "");
+      }
+      if (req.method === "POST" && url.pathname === "/rate") {
+        const body = await req.json().catch(() => ({}));
+        return withState(await rate(env, me, body, now), body.case || "");
       }
       if (req.method === "POST" && url.pathname === "/dev") {
         // The answer carries the new state, so the panel needs no second request.
