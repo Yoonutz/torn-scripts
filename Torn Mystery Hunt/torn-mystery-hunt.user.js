@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.42
+// @version      1.0.43
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,11 +18,10 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.42';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.43';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
-  const PAST_STEP = 3; // the Cases list shows 3 past cases, then 3 more for each Show more
   let state = null; // last /state
   let err = '';
   let open = false;
@@ -47,8 +46,9 @@
   let rateText = ''; // the feedback text, kept when the panel is built again
   const rdOpen = new Set(); // Developer mode: the cases that the developer opened in the ratings list
   let rateMsg = ''; // the result of the last rating
-  let pastShown = PAST_STEP; // past cases in the Cases list: the newest first, more with Show more
-  let futShown = PAST_STEP; // Developer mode: cases that open later, the first to open first
+  let caseQ = ''; // the Cases list: the search text
+  let caseMenu = ''; // the open menu above the Cases list: filter, sort or rows
+  const caseF = new Set(); // the selected filters of the Cases list
 
   const store = {
     get(k, d) {
@@ -244,10 +244,21 @@
 #tmh .tmh-cl{display:grid;grid-template-columns:32px minmax(0,190px) 1fr minmax(40px,auto);align-items:center;gap:4px 12px;padding:8px 10px;border-bottom:1px solid #222;cursor:pointer}
 #tmh .tmh-cl:last-child{border-bottom:0}
 #tmh .tmh-cl.cur{background:rgba(255,255,255,.05);cursor:default}
-#tmh .tmh-cl.off,#tmh .tmh-cl.tmh-more{cursor:default}
+#tmh .tmh-cl.off{cursor:default}
 #tmh .tmh-cl.off[data-act]{cursor:pointer}
-#tmh .tmh-cl.tmh-more{grid-template-columns:32px 1fr auto}
-#tmh .tmh-more .tmh-cc{flex-wrap:wrap;gap:6px}
+#tmh .tmh-fbar{display:flex;gap:6px;margin-bottom:6px}
+#tmh .tmh-fbar input{box-sizing:border-box;height:34px;border-radius:5px;padding:0 10px}
+#tmh .tmh-dds{display:flex;gap:6px;min-width:0}
+#tmh .tmh-dd{width:auto}
+#tmh .tmh-dd .dropdownList{width:max-content;min-width:100%}
+#tmh .tmh-dd.end .dropdownList{left:auto;right:0}
+#tmh .tmh-dd ul.multiselect{display:grid;grid-template-columns:1fr 1fr;max-height:none;max-width:calc(100vw - 60px)}
+#tmh .tmh-dd .col{min-width:0}
+#tmh .tmh-dd .checkbox-button__input{position:absolute;inset:0;margin:0;width:100%;height:100%;min-width:0;opacity:0;pointer-events:none}
+#tmh .tmh-dd .col+.col{border-left:1px solid rgba(128,128,128,.35)}
+#tmh .tmh-dd .grp{padding:6px 10px 4px;line-height:14px;font-weight:bold;opacity:.7}
+#tmh .tmh-dd .n{opacity:.6;margin-left:auto;padding-left:14px}
+#tmh .tmh-cnt{color:#9a9a9a;padding:2px 10px 8px}
 #tmh .tmh-ci{width:32px;height:32px;border-radius:50%;background:#3a3a3a;display:grid;place-items:center;font-size:13px;position:relative;cursor:zoom-in;background-size:cover;background-position:center;box-shadow:0 0 0 1px #000;color:#bbb}
 #tmh .tmh-cl.off .tmh-ci{filter:brightness(.6)}
 #tmh .tmh-ci i{position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:50%;background:#222;color:#bbb;display:grid;place-items:center;font-style:normal}
@@ -283,14 +294,25 @@
 #tmh .tmh-tale{padding:6px 10px 8px 60px;border-bottom:1px solid #222}
 #tmh .tmh-cl,#tmh .tmh-ci,#tmh .tmh-cn,#tmh .tmh-seg rect{transition:background-color .2s ease,box-shadow .2s ease,transform .2s ease,filter .2s ease,fill .2s ease}
 @media (hover:hover){
-#tmh .tmh-cl:not(.tmh-more):hover{background-color:rgba(255,255,255,.08);box-shadow:inset 3px 0 0 #e8c547}
-#tmh .tmh-cl:not(.tmh-more):hover .tmh-ci{transform:scale(1.15);box-shadow:0 0 0 1px #000,0 0 10px rgba(232,197,71,.45)}
-#tmh .tmh-cl:not(.tmh-more):hover .tmh-cn{transform:translateX(4px)}
-#tmh .tmh-cl:not(.tmh-more):hover .tmh-seg rect.d{fill:#a5dc55}
+#tmh .tmh-cl:hover{background-color:rgba(255,255,255,.08);box-shadow:inset 3px 0 0 #e8c547}
+#tmh .tmh-cl:hover .tmh-ci{transform:scale(1.15);box-shadow:0 0 0 1px #000,0 0 10px rgba(232,197,71,.45)}
+#tmh .tmh-cl:hover .tmh-cn{transform:translateX(4px)}
+#tmh .tmh-cl:hover .tmh-seg rect.d{fill:#a5dc55}
 #tmh .tmh-cl.off:hover .tmh-ci{filter:brightness(1)}
 }
+/* Torn's dropdown, for a page that does not load its style. :where has no weight, thus Torn's own rules win. */
+:where(#tmh .tmh-dd){position:relative;font-size:12px;color:#ddd}
+:where(#tmh .tmh-dd .toggler){height:34px;padding:0 10px;background:#1e1e1e;border:1px solid #444;border-radius:5px;color:inherit;white-space:nowrap;cursor:pointer}
+:where(#tmh .tmh-dd .dropdownList){display:none;position:absolute;top:100%;left:0;z-index:105;background:#222;border:1px solid #444}
+:where(#tmh .tmh-dd.dropdown-opened .dropdownList){display:block}
+:where(#tmh .tmh-dd ul){list-style:none;margin:0;padding:0;max-height:240px;overflow-y:auto}
+:where(#tmh .tmh-dd .item){display:flex;align-items:center;height:32px;padding:0 10px;cursor:pointer}
+:where(#tmh .tmh-dd .item.selected){background:#444}
+:where(#tmh .tmh-dd .checkbox-button){display:flex;position:relative;margin-left:8px}
+:where(#tmh .tmh-dd .checkbox-button__control){width:12px;height:12px;border:2px solid #888}
+:where(#tmh .tmh-dd .checkbox-button__input:checked+.checkbox-button__control){background:#fff}
 @media (prefers-reduced-motion:reduce){#tmh .tmh-cl *{transition:none;transform:none!important}}
-@media (max-width:600px){#tmh .tmh-cl{grid-template-columns:32px 1fr minmax(40px,auto)}#tmh .tmh-cl .tmh-seg{grid-column:2/4;grid-row:2}#tmh .tmh-more .tmh-cc{grid-column:1/4;justify-self:start}#tmh .tmh-top{flex-direction:column;align-items:center}}
+@media (max-width:600px){#tmh .tmh-cl{grid-template-columns:32px 1fr minmax(40px,auto)}#tmh .tmh-cl .tmh-seg{grid-column:2/4;grid-row:2}#tmh .tmh-fbar{flex-wrap:wrap}#tmh .tmh-fbar input{flex-basis:100%}#tmh .tmh-dds{flex:1;justify-content:space-between}#tmh .tmh-dd{width:auto;flex:0 1 auto;min-width:0}#tmh .tmh-top{flex-direction:column;align-items:center}}
 `;
 
   function css() {
@@ -527,7 +549,7 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     return `<div class="tmh-hist">${list.map((x) => `<div class="tmh-ev"><p>${esc(x.text)}</p><time title="${esc(when(x.at))}">${tct(x.at, true)}</time></div>`).join('')}</div>`;
   }
   // All cases in one list (as the Missions list rows): icon, title, state, a 10-segment bar, steps solved.
-  function caseList(items, onScreen, withCredits) {
+  function caseRows(items, onScreen) {
     const row = (it) => {
       const x = it.x || {};
       const cur = it.id === onScreen;
@@ -539,31 +561,104 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       const mark = src ? (it.lock ? `<i>${ICON.lock}</i>` : '') : it.lock ? ICON.lock : ICON.now;
       return `<div class="tmh-cl${cur ? ' cur' : ''}${it.lock ? ' off' : ''}"${go ? ` data-act="play" data-v="${esc(it.id)}"` : ''}><span class="tmh-ci"${icon}>${mark}</span><div class="tmh-cn"><b>${esc(it.title)}</b><div class="tmh-cs">${esc(it.sub)}${it.refund ? ` · <a href="#" data-act="refund" data-v="${esc(it.id)}" style="white-space:nowrap" title="Developer: give the ${credits(state.unlockXanax || 3)} back, lock the case and erase your progress in it">Refund and lock</a>` : ''}</div>${avg ? `<div class="tmh-cs">${avgStar(avg)}</div>` : ''}</div><div class="tmh-seg">${segs(x.step || 0, x.total || 10)}</div>${it.lock && it.id ? `<span class="tmh-cc"><button class="go" data-act="unlock" data-v="${esc(it.id)}"${busy || (state.balance || 0) < (state.unlockXanax || 3) ? ' disabled' : ''}>Buy</button></span>` : `<span class="tmh-cc">${x.step || 0}/${x.total || 10}</span>`}</div>`;
     };
-    // Only a few past cases at a time: fewer rows and fewer pictures to load. The case on screen always shows.
-    // Developer mode also lists the cases that open later: the same Show more steps.
-    const groups = [
-      { list: items.filter((it) => it.no && it.id !== 'demo' && !it.fut), shown: pastShown, word: 'past', v: 'past' },
-      { list: items.filter((it) => it.fut), shown: futShown, word: 'later', v: 'fut' },
-    ].map((g) => {
-      const hidden = g.list.filter((it, i) => i >= g.shown && it.id !== onScreen);
-      return { ...g, hidden, last: g.list.filter((it) => !hidden.includes(it)).pop() };
+    const all = items.filter(matches).sort(SORTS.week.by).sort(SORTS[sortBy()].by);
+    // Only a few cases at a time: fewer rows and fewer pictures to load. The case on screen shows if it agrees with the filters.
+    const rows = all.filter((it, i) => i < rowsMax() || it.id === onScreen);
+    const used = caseF.size || caseQ.trim();
+    const clear = used ? ' · <a href="#" data-act="fclear">Clear filters</a>' : '';
+    const count = used || rows.length < all.length ? `<div class="tmh-cnt">${all.length ? `${rows.length} of ${all.length} ${all.length === 1 ? 'case' : 'cases'}` : 'No cases found'}${clear}</div>` : '';
+    return `${count}<div class="tmh-lst">${rows.map(row).join('')}</div>`;
+  }
+  // The bar above the list: search, Filter (more than one at a time), Sort and Show. The menus are Torn's own dropdowns.
+  const caseKind = (it) => (it.id === 'demo' ? 'demo' : it.fut || it.id === null ? 'later' : it.id === '' ? 'week' : 'past');
+  const starsOf = (it) => ((state.stars || {})[(it.x || {}).id || it.pic] || {}).avg || 0;
+  const startOf = (it) => (it.x || {}).start || it.soon || 0;
+  const part = (it) => (it.x && it.x.doneAt ? 1 : it.x ? (it.x.step || 0) / (it.x.total || 10) : 0);
+  const FILTERS = [
+    ['Progress', {
+      new: ['Not started', (it) => !part(it)],
+      now: ['In progress', (it) => part(it) > 0 && !it.x.doneAt],
+      done: ['Finished', (it) => !!(it.x && it.x.doneAt)],
+    }],
+    ['Date', {
+      week: ['This week', (it) => caseKind(it) === 'week'],
+      past: ['Past', (it) => caseKind(it) === 'past'],
+      later: ['Opens later', (it) => caseKind(it) === 'later'],
+      demo: ['Demo', (it) => caseKind(it) === 'demo'],
+    }],
+    ['Past cases', {
+      own: ['Purchased', (it) => caseKind(it) === 'past' && !it.lock],
+      buy: ['Not purchased', (it) => caseKind(it) === 'past' && !!it.lock],
+    }],
+    ['Rating', {
+      top: ['4 stars or more', (it) => starsOf(it) >= 4],
+      none: ['No rating', (it) => !starsOf(it)],
+    }],
+  ];
+  const ORDER = ['week', 'next', 'demo', 'past', 'later'];
+  const rank = (it) => ORDER.indexOf(it.id === null ? 'next' : caseKind(it));
+  const SORTS = {
+    week: { label: 'This week first', by: (a, b) => rank(a) - rank(b) || (caseKind(a) === 'later' ? startOf(a) - startOf(b) : startOf(b) - startOf(a)) },
+    new: { label: 'Newest first', by: (a, b) => startOf(b) - startOf(a) },
+    old: { label: 'Oldest first', by: (a, b) => startOf(a) - startOf(b) },
+    az: { label: 'A to Z', by: (a, b) => a.title.localeCompare(b.title) },
+    za: { label: 'Z to A', by: (a, b) => b.title.localeCompare(a.title) },
+    stars: { label: 'Best rating', by: (a, b) => starsOf(b) - starsOf(a) },
+    part: { label: 'Most progress', by: (a, b) => part(b) - part(a) },
+  };
+  const ROWS = { 6: '6 cases', 12: '12 cases', 24: '24 cases', all: 'All cases' };
+  const sortBy = () => (SORTS[store.get('tmh.sort', '')] ? store.get('tmh.sort', '') : 'week');
+  const rowsBy = () => (ROWS[store.get('tmh.rows', '')] ? String(store.get('tmh.rows', '')) : '6');
+  const rowsMax = () => (rowsBy() === 'all' ? Infinity : +rowsBy());
+  // Two filters of one group: one of them is sufficient. Filters of different groups: all must agree.
+  const matches = (it) =>
+    it.title.toLowerCase().includes(caseQ.trim().toLowerCase()) &&
+    FILTERS.every(([, opts]) => {
+      const on = Object.keys(opts).filter((k) => caseF.has(k));
+      return !on.length || on.some((k) => opts[k][1](it));
     });
-    let rows = '';
-    items.forEach((it) => {
-      if (groups.some((g) => g.hidden.includes(it))) return;
-      rows += row(it);
-      groups.forEach((g) => {
-        if (it !== g.last || g.list.length <= PAST_STEP) return;
-        const n = g.hidden.length;
-        const k = n || g.list.length;
-        const more = n ? ' more' : '';
-        const text = g.v === 'past' ? `${k}${more} past ${k === 1 ? 'case' : 'cases'}` : `${k}${more} ${k === 1 ? 'case opens' : 'cases open'} later`;
-        const btn = (act, label) => `<button class="go" data-act="${act}" data-v="${g.v}">${label}</button>`;
-        rows += `<div class="tmh-cl tmh-more" data-g="${g.v}"><span></span><div class="tmh-cs">${text}</div><span class="tmh-cc">${n ? btn('more', 'Show more') : ''}${g.shown > PAST_STEP ? btn('less', 'Show less') : ''}${n ? btn('all', 'Show all') : ''}</span></div>`;
-      });
-    });
+  function caseMenus(items) {
+    const item = (act, k, label, on, extra) => `<${extra ? 'div' : 'li'} tabindex="0" role="option" aria-selected="${on}" class="item${on ? ' selected' : ''}" data-act="${act}" data-v="${k}">${label}${extra || ''}</${extra ? 'div' : 'li'}>`;
+    const menu = (id, label, list, multi, cls) =>
+      `<div class="react-dropdown-default tmh-dd${cls || ''}${caseMenu === id ? ' dropdown-opened' : ''}"><button type="button" class="toggler multiselect down" aria-haspopup="listbox" aria-expanded="${caseMenu === id}" data-act="cmenu" data-v="${id}">${label}</button><div class="dropdownList down">${caseMenu === id ? `<ul role="listbox"${multi ? ' aria-multiselectable="true"' : ''} class="scrollarea scroll-area dropdown-content scrollbar-bright down${multi ? ' multiselect' : ''}">${list()}</ul>` : ''}</div></div>`;
+    const box = (on) => `<span class="checkbox-button"><input class="checkbox-button__input" type="checkbox" tabindex="-1" aria-hidden="true"${on ? ' checked' : ''}><span class="checkbox-button__control"></span></span>`;
+    const group = ([name, opts]) => `<div class="grp">${name}</div>` + Object.entries(opts).map(([k, [label, test]]) => item('cfilter', k, label, caseF.has(k), `<span class="n">${items.filter(test).length}</span>${box(caseF.has(k))}`)).join('');
+    // Two columns: all filters show at the same time, with no scroll.
+    const filters = () => [[0, 2], [1, 3]].map((col) => `<li class="col" role="presentation">${col.map((g) => group(FILTERS[g])).join('')}</li>`).join('');
+    const sorts = () => Object.entries(SORTS).map(([k, o]) => item('csort', k, o.label, k === sortBy())).join('');
+    const sizes = () => Object.entries(ROWS).map(([k, label]) => item('crows', k, label, k === rowsBy())).join('');
+    return menu('filter', 'Filter' + (caseF.size ? ` (${caseF.size})` : ''), filters, true) + menu('sort', 'Sort: ' + SORTS[sortBy()].label, sorts) + menu('rows', 'Show ' + rowsBy(), sizes, false, ' end');
+  }
+  function caseList(items, onScreen, withCredits) {
     const msg = caseMsg ? `<div style="margin-top:8px">${caseMsg}</div>` : '';
-    return `<div class="tmh-lst">${rows}</div>${msg}${withCredits ? `<div style="margin-top:18px">${creditLine()}</div>` : ''}`;
+    return `<div class="tmh-fbar"><input id="tmh-q" placeholder="Search cases" aria-label="Search cases" autocomplete="off" maxlength="40" value="${esc(caseQ)}"><div class="tmh-dds">${caseMenus(items)}</div></div><div class="tmh-cwrap">${caseRows(items, onScreen)}</div>${msg}${withCredits ? `<div style="margin-top:18px">${creditLine()}</div>` : ''}`;
+  }
+  // A new filter or search text changes only the list and its menus: the search box keeps its text and cursor.
+  function drawCases() {
+    const p = document.getElementById('tmh');
+    const wrap = p && p.querySelector('.tmh-cwrap');
+    if (!wrap) return;
+    const items = caseItems();
+    const dds = p.querySelector('.tmh-dds');
+    const at = document.activeElement && dds.contains(document.activeElement) ? document.activeElement.dataset : null;
+    const back = at && `[data-act="${at.act}"][data-v="${at.v}"]`;
+    const y = caseScroll();
+    dds.innerHTML = caseMenus(items);
+    wrap.innerHTML = caseRows(items, state.case ? replay : undefined);
+    if (p.classList.contains('pg')) tornLook(p);
+    caseScroll(y);
+    const el = back && dds.querySelector(back);
+    if (el) el.focus({ preventScroll: true });
+  }
+  function closeMenu() {
+    caseMenu = '';
+    drawCases();
+  }
+  // The position in the open menu, kept when the menu is built again.
+  function caseScroll(y) {
+    const ul = document.querySelector('#tmh .tmh-dd ul');
+    if (ul && y) ul.scrollTop = y;
+    return ul ? ul.scrollTop : 0;
   }
   // Line icons: Dazzle Line Icons by Dazzle UI (CC BY 4.0), from SVG Repo (svgrepo.com).
   const svgI = (d) => `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -706,6 +801,15 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       p.addEventListener('keydown', (e) => {
         if (e.key === 'Enter' && e.target.id === 'tmh-ans') act('answer');
         if (e.key === 'Enter' && e.target.id === 'tmh-devid') act('adddev');
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.tmh-dd .item')) {
+          e.preventDefault();
+          e.target.click();
+        }
+      });
+      p.addEventListener('input', (e) => {
+        if (e.target.id !== 'tmh-q') return;
+        caseQ = e.target.value;
+        drawCases();
       });
     }
     mount(p);
@@ -714,6 +818,9 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     // A refresh rebuilds the panel: keep the answer box focused, with its text and cursor.
     const had = typed && document.activeElement === typed;
     const sel = had ? [typed.selectionStart, typed.selectionEnd] : null;
+    const qBox = document.getElementById('tmh-q');
+    const qSel = qBox && document.activeElement === qBox ? [qBox.selectionStart, qBox.selectionEnd] : null;
+    const menuY = caseScroll();
     const idBox = document.getElementById('tmh-devid');
     const idKeep = idBox ? idBox.value : '';
     const idHad = idBox && document.activeElement === idBox;
@@ -733,6 +840,12 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     p.innerHTML = `<div class="h"><span class="tmh-ico">${ICON.now}</span> <span>Mystery Hunt${state && state.player ? ' · ' + esc(state.player.name) : ''}</span><button class="x" data-act="close" title="Close">${ICON.close}</button></div><div class="b">${b}</div>${zoomBox()}`;
     if (p.classList.contains('pg')) tornLook(p);
     devSwitch();
+    caseScroll(menuY);
+    const q2 = document.getElementById('tmh-q');
+    if (q2 && qSel) {
+      q2.focus({ preventScroll: true });
+      q2.setSelectionRange(qSel[0], qSel[1]);
+    }
     const d = document.getElementById('tmh-devid');
     if (d && idKeep && !devClear) d.value = idKeep;
     devClear = false;
@@ -793,15 +906,21 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       zoom = what === 'zoom' ? val : '';
       return render();
     }
-    if (what === 'more' || what === 'less' || what === 'all') {
-      const next = (n) => (what === 'more' ? n + PAST_STEP : what === 'all' ? Infinity : PAST_STEP);
-      if (val === 'fut') futShown = next(futShown);
-      else pastShown = next(pastShown);
-      render();
-      // A shorter list moves the page: keep the buttons in view.
-      const row = what === 'less' && document.querySelector(`#tmh .tmh-more[data-g="${val}"]`);
-      if (row) row.scrollIntoView({ block: 'nearest' });
-      return;
+    if (what === 'cmenu' || what === 'cfilter' || what === 'csort' || what === 'crows') {
+      if (what === 'cmenu') caseMenu = caseMenu === val ? '' : val;
+      else if (what === 'cfilter') caseF[caseF.has(val) ? 'delete' : 'add'](val); // the menu stays open for the next filter
+      else {
+        store.set(what === 'csort' ? 'tmh.sort' : 'tmh.rows', val);
+        caseMenu = '';
+      }
+      return drawCases();
+    }
+    if (what === 'fclear') {
+      caseF.clear();
+      caseQ = '';
+      const box = document.getElementById('tmh-q');
+      if (box) box.value = '';
+      return drawCases();
     }
     if (what === 'star') {
       const fb = document.getElementById('tmh-fb');
@@ -1017,6 +1136,11 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     css();
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && zoom) act('unzoom');
+      else if (e.key === 'Escape' && caseMenu) closeMenu();
+    });
+    // A click outside the open menu closes it.
+    document.addEventListener('click', (e) => {
+      if (caseMenu && !e.composedPath().some((n) => n.classList && n.classList.contains('tmh-dd'))) closeMenu();
     });
     sideNav();
     setInterval(() => {
