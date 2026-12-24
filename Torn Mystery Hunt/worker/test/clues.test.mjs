@@ -16,7 +16,9 @@ const data = (r) => {
 
 test("a changed price changes the note, the count and the code", () => {
   const d = refreshCase(data(ref(5)), ref(5)).data;
-  assert.equal(d.chapters[0].steps[0].note, "A label shows one purchase at Post Office: $5. Which item costs exactly that?");
+  // only one item in the city costs $5: the question does not name the shop, Hint 2 does
+  assert.equal(d.chapters[0].steps[0].note, "A label shows one purchase from a shop in the city: $5. Which item costs exactly that?");
+  assert.equal(d.chapters[0].steps[0].hints[1], "Go to Post Office and read the prices.");
   assert.deepEqual(d.chapters[0].steps[1].answers, ["2"]);
   assert.deepEqual(d.chapters[1].steps[1].answers, ["16"]); // 2 + 14
   const r = refreshCase(d, ref(12)); // the box now costs more than the parcel
@@ -32,6 +34,16 @@ test("a step that is not unique any more keeps its text and gives an error", () 
   const r = refreshCase(d, ref(2)); // two items at $2
   assert.equal(r.data.chapters[0].steps[0].note, d.chapters[0].steps[0].note);
   assert.match(r.errors[0], /two items at \$2/);
+});
+
+test("the question names the shop when another shop has an item at the same price", () => {
+  const r = ref(5);
+  r.shops.push({ name: "Docks", items: [{ name: "Boat", price: 5 }, { name: "Car", price: 7 }, { name: "Truck", price: 14 }] });
+  assert.match(build({ t: "shopExact", shop: "Post Office", item: "Empty Box", ev: "a label" }, r).note, /at Post Office: \$5/);
+  // the pair: $7 is only the Car, and the Boat has one price in the city: no shop name
+  assert.equal(build({ t: "shopPair", shop: "Docks", a: "Boat", b: "Car", ev: "a note" }, r).note, "A note lists two items from one shop, $12 together. One of them is the Boat. Which is the other item?");
+  // $5 fits two items (Empty Box, Boat): the shop stays in the question
+  assert.match(build({ t: "shopPair", shop: "Post Office", a: "Stamp", b: "Empty Box", ev: "a note" }, r).note, /from Post Office/);
 });
 
 test("toRef makes the small shape from Torn API v2 data", () => {
