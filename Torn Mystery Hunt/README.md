@@ -12,7 +12,7 @@ leaderboard.
 
 | Rule | Value |
 | --- | --- |
-| Layout | The page opens on the last case that you played, on any device. The same layout on PC, phone and Torn PDA: the case picture and story, the current step, the chapters, the hints, the leaderboard and the list of cases. The bar above the list has a search box, filters (progress, date, purchased, rating), a sort menu and the number of cases to show. The sort and the number stay saved. |
+| Layout | The page opens on the last case that you played, on any device. The same layout on PC, phone and Torn PDA: one card with the chapters, the case picture, the story and the current step (click a chapter to read its story), then the hints, the leaderboard and the list of cases. The bar above the list has a search box, filters (progress, date, purchased, rating), a sort menu and the number of cases to show. The sort and the number stay saved. |
 | Case | 1 new case each week, from Monday 00:00 TCT, open 6 days. The story uses your own name, property, faction and job. |
 | Demo case | Always open, all chapters open, free hints, no leaderboard. It shows how the game works. |
 | Chapters | 5 chapters, 1 opens each day at 00:00 TCT. Each chapter has 2 steps (A and B). Open chapters stay open until the case closes. |

@@ -6,7 +6,7 @@
 </center>
 <h2>How it plays</h2>
 <ul>
-<li><b>Layout:</b> the page opens on the last case that you played, on any device. The same layout on PC, phone and Torn PDA: the case picture and story, the current step, the chapters, the hints, the leaderboard and the list of cases.</li>
+<li><b>Layout:</b> the page opens on the last case that you played, on any device. The same layout on PC, phone and Torn PDA: one card with the chapters, the picture, the story and the current step (click a chapter to read its story), then the hints, the leaderboard and the list of cases.</li>
 <li><b>Find a case:</b> search by name, filter by progress, date, purchase and rating, and sort the list.</li>
 <li><b>1 new case each week, from Monday 00:00 TCT, open 6 days.</b> The story uses your own name, property, faction and job.</li>
 <li><b>5 chapters, 1 opens each day at 00:00 TCT.</b> Each chapter has 2 steps. Late? Open chapters stay open until the case closes.</li>

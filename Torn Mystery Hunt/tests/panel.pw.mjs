@@ -79,10 +79,10 @@ async function common(page, name) {
   await page.waitForTimeout(200);
   check(urls[0].includes('/state ') && urls.some((u) => u.includes('/state?case=live')), 'first pick: ' + urls.join(' | '));
   const t = await page.textContent('#tmh');
-  check(t.includes('Previous story (2)') && t.includes('Chapter two story.') && t.includes('Chapter 2: The Tool · The lens'), 'story or step head');
+  check(t.includes('Chapter two story.') && t.includes('Chapter 2: The Tool · The lens'), 'story or step head');
   check(/Time left: 4d 23h 59m \d+s/.test(t), 'time left');
   check((await page.locator('#tmh .tmh-hl').count()) === 4 && t.includes('Balance4 credits') && t.includes('Hint 1: A first clueCosts: 1 credit') && t.includes('Hint 2: A stronger clueCosts: 2 credits') && t.includes('Hint 3: The answerCosts: 3 credits') && t.indexOf('Purchase credits') < t.indexOf('Hint 1:') && t.indexOf('Balance') < t.indexOf('Purchase credits') && t.includes('A lens is part of a camera.') && t.includes('mystery hunt minigame'), 'hint cards');
-  check(t.includes('Chapter 1: The Shelf') && t.includes('2/2 steps') && t.includes('Chapter 2: The Tool') && t.includes('Current step') && !t.includes('The receipt') && !t.includes('Progress'), 'chapter list');
+  check(t.includes('The Shelf') && t.includes('2/2 steps') && t.includes('Chapter 2: The Tool') && !t.includes('The receipt') && !t.includes('Previous story'), 'chapter list');
   // Transaction history: folded, opens nested under the Balance row, Torn event-log rows with TCT time
   check(!t.includes('You bought the past case'), 'history must start folded');
   await page.click('#tmh [data-act="hist"]');
@@ -99,15 +99,20 @@ async function common(page, name) {
   check(yel === 0, 'yellow left in the game: ' + yel);
   const hh = await page.$$eval('#tmh .tmh-hrows .tmh-hl', (l) => l.map((x) => Math.round(x.getBoundingClientRect().height)));
   check(new Set(hh).size === 1, 'hint rows not the same height: ' + hh.join(','));
+  // Chapters: one row of tabs in the case card; a click shows the story of that chapter there.
+  const tabs = await page.$$eval('#tmh .tmh-ch', (l) => l.map((x) => x.querySelector('b').textContent + ':' + x.querySelector('small').textContent + (x.disabled ? ':off' : '')));
+  check(tabs.join('|') === 'The Shelf:2/2 steps|The Tool:0/2 steps|Chapter 3:Locked:off|Chapter 4:Locked:off|Chapter 5:Locked:off', 'chapter tabs: ' + tabs.join('|'));
+  check((await page.$$eval('#tmh .tmh-ch', (l) => new Set(l.map((x) => x.getBoundingClientRect().top)).size)) === 1, 'chapter tabs are not on one row');
   await page.click('#tmh [data-act="ch"][data-v="1"]');
-  check((await page.textContent('#tmh')).includes('The receipt'), 'chapter 1 does not open');
-  await page.click('#tmh [data-act="read"][data-v="0"]');
-  check((await page.textContent('#tmh .tmh-tale')).includes('Chapter one story.'), 'Read does not show the step story');
-  await page.click('#tmh .tmh-old summary');
+  const one = await page.textContent('#tmh .tmh-story');
+  check(one.includes('Chapter 1: The Shelf') && one.includes('The receipt') && one.includes('Chapter one story.'), 'story of chapter 1: ' + one);
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await page.click('#tmh [data-act="ch"][data-v="3"]'); // any click rebuilds the panel
-  check(await page.evaluate(() => document.querySelector('#tmh .tmh-old').open), 'Previous story closes after a rebuild');
-  await page.click('#tmh .tmh-old summary');
+  await page.waitForTimeout(100);
+  check((await page.locator('#tmh .tmh-ch.sel').count()) === 1, 'the selected chapter closes after a rebuild');
+  await page.click('#tmh [data-act="ch"][data-v="2"]');
+  check((await page.textContent('#tmh .tmh-story')).includes('Current step') && !!(await page.$('#tmh-ans')), 'chapter 2: current step');
+  await page.click('#tmh .tmh-story [data-act="ch"]');
+  check(!(await page.$('#tmh .tmh-ch.sel')) && !(await page.textContent('#tmh .tmh-story')).includes('Chapter 1:'), 'Newest part');
   check(await page.evaluate(() => [...document.querySelectorAll('#tmh .note a')].some((x) => x.textContent === 'Super Store')), 'Super Store link');
   const lb = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tr')].map((r) => [...r.children].map((c) => c.textContent.trim())));
   check(lb[0].join('|') === 'Position|Player|Finished' && lb[2][1] === 'Watson', 'leaderboard');
@@ -183,7 +188,7 @@ Object.assign(solved.case, { doneAt: now - 60e3, step: 10, current: null, chapte
   const { browser, page, urls } = await open(1280, solved);
   await page.waitForSelector('#tmh .tmh-top');
   const t = await page.textContent('#tmh');
-  check(t.includes('Case solved') && !(await page.$('#tmh .tmh-hl')) && t.includes('Chapter 5: Title 5') && !t.includes('Current step'), 'solved');
+  check(t.includes('Case solved') && !(await page.$('#tmh .tmh-hl')) && t.includes('Title 5') && !t.includes('Current step'), 'solved');
   // Rating: Send stays grey until a star is selected; the text stays when the panel is built again
   check(t.includes('Rate this case') && (await page.locator('#tmh .tmh-star').count()) === 5 && (await page.evaluate(() => document.querySelector('#tmh [data-act="rate"]').disabled)), 'rating box');
   await page.fill('#tmh-fb', 'Nice story');

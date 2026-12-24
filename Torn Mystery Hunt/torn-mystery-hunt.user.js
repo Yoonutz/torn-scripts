@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.43
+// @version      1.0.44
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.43';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.44';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -33,13 +33,11 @@
   let ansFocus = false;
   let devClear = false; // after a tester is added, the Player ID box is empty again
   let replay = ''; // the case on screen: '' = the weekly case, 'demo', or an unlocked closed case
-  const chOpen = {}; // chapter rows the player opened (true) or closed (false)
-  const readOpen = {}; // solved steps whose story part is open
+  let chSel = 0; // the chapter whose story shows in the case card (0 = the newest part of the story)
   let histOpen = false; // the Transaction history fold in the Balance row
   let copyMsg = ''; // the note after the Copy message button
   let caseMsg = ''; // the result of a past case purchase
   let zoom = ''; // id of the case picture shown larger
-  let storyOpen = false; // the "Previous story" fold stays open over refreshes
   let picked = false; // true after the first /state: then the page asks for the case on screen
   let devMsg = ''; // the result of the last developer action
   let rateStars = 0; // the stars that the player selected, before Send
@@ -224,7 +222,6 @@
 #tmh .tmh-zw img{display:block;width:min(384px,86vw);height:auto;border-radius:3px}
 #tmh .tmh-main{flex:1;min-width:0}
 #tmh .tmh-hr{border:0;border-top:1px solid rgba(128,128,128,.35);margin:8px 0}
-#tmh .tmh-old summary{cursor:pointer;color:#9a9a9a;margin-bottom:6px}
 #tmh .tmh-lab2{font-weight:bold;margin-bottom:4px}
 #tmh .tmh-seg{min-width:0}
 #tmh .tmh-seg svg{display:block;overflow:visible}
@@ -246,7 +243,7 @@
 #tmh .tmh-cl.cur{background:rgba(255,255,255,.05);cursor:default}
 #tmh .tmh-cl.off{cursor:default}
 #tmh .tmh-cl.off[data-act]{cursor:pointer}
-#tmh .tmh-fbar{display:flex;gap:6px;margin-bottom:6px}
+#tmh .tmh-in .tmh-fbar{display:flex;gap:6px;margin-bottom:6px}
 #tmh .tmh-fbar input{box-sizing:border-box;height:34px;border-radius:5px;padding:0 10px}
 #tmh .tmh-dds{display:flex;gap:6px;min-width:0}
 #tmh .tmh-dd{width:auto}
@@ -278,22 +275,24 @@
 #tmh .tmh-cl.off .tmh-cn b{color:#999}
 #tmh .tmh-cs{font-size:11px;color:#999;margin-top:2px}
 #tmh .tmh-lst{margin:-10px;border-radius:0 0 5px 5px;overflow:hidden}
-#tmh .tmh-row{display:flex;align-items:center;gap:10px;padding:6px 10px;border-bottom:1px solid #222;min-height:34px}
-#tmh .tmh-row.ch{cursor:pointer;background:rgba(0,0,0,.12)}
-#tmh .tmh-row.st{padding-left:24px}
-#tmh .tmh-row.now{background:rgba(255,255,255,.04)}
-#tmh .tmh-sq.n{color:#e8862a}
-#tmh .tmh-dot.n{background:#e8862a}
-#tmh .tmh-row.off{color:#888}
-#tmh .tmh-sq{flex:none;width:26px;height:26px;border-radius:3px;background:#1c1c1c;display:grid;place-items:center;color:#777}
-#tmh .tmh-sq.d{color:#8dc63f}
-#tmh .tmh-rn{flex:1;min-width:0}
-#tmh .tmh-rs{font-size:11px;color:#999}
-#tmh .tmh-dot{flex:none;width:12px;height:12px;border-radius:50%;background:#444}
-#tmh .tmh-dot.d{background:#8dc63f}
-#tmh .tmh-tale{padding:6px 10px 8px 60px;border-bottom:1px solid #222}
+#tmh .tmh-in .tmh-chs{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:1px;margin:-10px -10px 10px;background:#222;border-bottom:1px solid #222}
+#tmh .tmh-ch{display:flex;align-items:center;gap:6px;min-width:0;padding:6px 8px;border:0;border-bottom:2px solid transparent;background:#2b2b2b;color:#ddd;font:inherit;line-height:14px;text-align:left;cursor:pointer}
+#tmh .tmh-ch:disabled{color:#888;cursor:default}
+#tmh .tmh-ch.sel{background:#3a3a3a;border-bottom-color:#e8c547}
+#tmh .tmh-ch svg{flex:none;color:#777}
+#tmh .tmh-ch.d svg{color:#8dc63f}
+#tmh .tmh-ch.n svg{color:#e8862a}
+#tmh .tmh-cht{min-width:0}
+#tmh .tmh-cht b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tmh .tmh-cht small{display:block;font-size:11px;color:#999}
+#tmh .tmh-chh{display:flex;justify-content:space-between;gap:10px;margin-bottom:6px}
+#tmh .tmh-stp{display:flex;align-items:center;gap:5px;margin-top:8px;color:#999}
+#tmh .tmh-stp.d svg{color:#8dc63f}
+#tmh .tmh-stp.n svg{color:#e8862a}
+#tmh .tmh-stp b{color:#ddd}
 #tmh .tmh-cl,#tmh .tmh-ci,#tmh .tmh-cn,#tmh .tmh-seg rect{transition:background-color .2s ease,box-shadow .2s ease,transform .2s ease,filter .2s ease,fill .2s ease}
 @media (hover:hover){
+#tmh .tmh-ch:not(:disabled):hover{background:#3a3a3a}
 #tmh .tmh-cl:hover{background-color:rgba(255,255,255,.08);box-shadow:inset 3px 0 0 #e8c547}
 #tmh .tmh-cl:hover .tmh-ci{transform:scale(1.15);box-shadow:0 0 0 1px #000,0 0 10px rgba(232,197,71,.45)}
 #tmh .tmh-cl:hover .tmh-cn{transform:translateX(4px)}
@@ -465,12 +464,11 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
   const zoomBox = () => (zoom && picture(zoom) ? `<div class="tmh-zoom" data-act="unzoom"><div class="tmh-zw" data-act="noop"><img src="${picture(zoom)}" alt=""></div></div>` : '');
   const pars = (c) => (c.tale || []).filter(Boolean);
   const par = (t) => `<span class="tmh-par">${linked(t)}</span>`;
-  // The full story: the older parts fold, the newest part stays open.
+  // The newest part of the story, or the story of the chapter that the player selected.
   function storyBox(c) {
     const p = pars(c);
-    if (!p.length) return '';
-    if (p.length === 1) return `<div class="tmh-story">${par(p[0])}</div>`;
-    return `<div class="tmh-story"><details class="tmh-old"${storyOpen ? ' open' : ''}><summary>Previous story (${p.length - 1})</summary>${p.slice(0, -1).map(par).join('')}</details>${par(p[p.length - 1])}</div>`;
+    if (chSel && (c.chapters || [])[chSel - 1]) return chapterStory(c, chSel);
+    return p.length ? `<div class="tmh-story">${par(p[p.length - 1])}</div>` : '';
   }
   function stepHead(c) {
     const cur = c.current;
@@ -670,49 +668,45 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     close: svgI('M6 6L18 18M18 6L6 18'),
     lock: svgI('M7 10.0288C7.47142 10 8.05259 10 8.8 10H15.2C15.9474 10 16.5286 10 17 10.0288M7 10.0288C6.41168 10.0647 5.99429 10.1455 5.63803 10.327C5.07354 10.6146 4.6146 11.0735 4.32698 11.638C4 12.2798 4 13.1198 4 14.8V16.2C4 17.8802 4 18.7202 4.32698 19.362C4.6146 19.9265 5.07354 20.3854 5.63803 20.673C6.27976 21 7.11984 21 8.8 21H15.2C16.8802 21 17.7202 21 18.362 20.673C18.9265 20.3854 19.3854 19.9265 19.673 19.362C20 18.7202 20 17.8802 20 16.2V14.8C20 13.1198 20 12.2798 19.673 11.638C19.3854 11.0735 18.9265 10.6146 18.362 10.327C18.0057 10.1455 17.5883 10.0647 17 10.0288M7 10.0288V8C7 5.23858 9.23858 3 12 3C14.7614 3 17 5.23858 17 8V10.0288'),
   };
-  // Chapters (as the Missions step list): each chapter is one row, its steps are under it.
-  // A solved step has a Read button: it shows the story part of that step.
-  function chapterList(c) {
+  // Chapters: one row of small tabs at the top of the case card. A click shows the story of that chapter in the card.
+  const firstStep = (c, k) => (c.shape || []).slice(0, k - 1).reduce((a, b) => a + b, 0);
+  function chapterTabs(c) {
     const shape = c.shape || []; // the number of steps in each chapter, from the server
-    const n = shape.length;
-    const first = shape.map((_, k) => shape.slice(0, k).reduce((a, b) => a + b, 0));
-    const chs = c.chapters || [];
+    const curCh = c.doneAt ? shape.length + 1 : c.current ? c.current.chapter : 1;
+    const tabs = shape.map((per, i) => {
+      const k = i + 1;
+      const ch = (c.chapters || [])[i];
+      const name = ch ? esc(ch.title) : 'Chapter ' + k;
+      const solved = Math.max(0, Math.min(per, c.step - firstStep(c, k)));
+      const cls = k < curCh ? ' d' : k === curCh ? ' n' : '';
+      const sel = chSel === k && ch;
+      return `<button type="button" class="tmh-ch${cls}${sel ? ' sel' : ''}" data-act="ch" data-v="${k}" aria-pressed="${!!sel}"${ch ? ` title="Chapter ${k}: ${name}"` : ' disabled'}>${k < curCh ? ICON.done : k === curCh ? ICON.now : ICON.lock}<span class="tmh-cht"><b>${name}</b><small>${ch ? `${solved}/${per} steps` : 'Locked'}</small></span></button>`;
+    });
+    return `<div class="tmh-chs">${tabs.join('')}</div>`;
+  }
+  // The story of one chapter: a small title for each step, then the story part of that step.
+  function chapterStory(c, k) {
+    const ch = c.chapters[k - 1];
     const tale = c.tale || [];
-    const curCh = c.doneAt ? n + 1 : c.current ? c.current.chapter : 1;
-    let h = '';
-    for (let k = 1; k <= n; k++) {
-      const ch = chs[k - 1];
-      const done = k < curCh;
-      const now = k === curCh;
-      const open = chOpen[k] !== undefined ? chOpen[k] : now;
-      const per = shape[k - 1];
-      const solved = Math.max(0, Math.min(per, c.step - first[k - 1]));
-      h += `<div class="tmh-row ch${ch ? '' : ' off'}" data-act="ch" data-v="${k}"><span class="tmh-sq${done ? ' d' : now ? ' n' : ''}">${done ? ICON.done : now ? ICON.now : ICON.lock}</span><div class="tmh-rn"><b>${ch ? `Chapter ${k}: ${esc(ch.title)}` : 'Chapter ' + k}</b><div class="tmh-rs">${ch ? `${solved}/${per} steps` : 'Locked'}</div></div><span class="tmh-dot${done ? ' d' : now ? ' n' : ''}"></span></div>`;
-      if (!open || !ch) continue;
-      for (let s = 0; s < per; s++) {
-        const i = first[k - 1] + s;
-        const sub = ch.steps && ch.steps[s];
-        const sd = i < c.step;
-        const sn = i === c.step && !c.doneAt;
-        if (!sub) {
-          h += `<div class="tmh-row st off"><span class="tmh-sq">${ICON.lock}</span><div class="tmh-rn">Locked</div><span class="tmh-dot"></span></div>`;
-          continue;
-        }
-        const t = tale[i + 1];
-        h += `<div class="tmh-row st${sn ? ' now' : ''}"><span class="tmh-sq${sd ? ' d' : ' n'}">${sd ? ICON.done : ICON.now}</span><div class="tmh-rn"><b>${esc(sub)}</b>${sn ? '<div class="tmh-rs">Current step</div>' : ''}</div>${sd && t ? `<button class="go" data-act="read" data-v="${i}">${readOpen[i] ? 'Close' : 'Read'}</button>` : ''}<span class="tmh-dot${sd ? ' d' : sn ? ' n' : ''}"></span></div>`;
-        if (sd && t && readOpen[i]) h += `<div class="tmh-tale">${linked(t)}</div>`;
-      }
+    const from = firstStep(c, k);
+    let h = k === 1 && tale[0] ? par(tale[0]) : '';
+    for (let s = 0; s < c.shape[k - 1]; s++) {
+      const i = from + s;
+      const sub = ch.steps && ch.steps[s];
+      const done = i < c.step;
+      const now = i === c.step && !c.doneAt;
+      h += `<div class="tmh-stp${done ? ' d' : now ? ' n' : ''}">${done ? ICON.done : now ? ICON.now : ICON.lock}${sub ? `<b>${esc(sub)}</b>` : 'Locked'}${now ? ' · Current step' : ''}</div>`;
+      if (done && tale[i + 1]) h += par(tale[i + 1]);
     }
-    return `<div class="tmh-lst">${h}</div>`;
+    return `<div class="tmh-story"><div class="tmh-chh"><b>Chapter ${k}: ${esc(ch.title)}</b><a href="#" data-act="ch" data-v="0">Newest part</a></div>${h}</div>`;
   }
   const infoMsg = (html) => `<div class="info-msg-cont border-round m-top10 blue tmh-msg"><div class="info-msg border-round"><div class="delimiter"><div class="msg right-round"><p>${html}</p></div></div></div></div>`;
 
-  // The case panel (picture, story, step), chapters, hints, leaderboard, the other cases.
+  // The case panel (chapters, picture, story, step), hints, leaderboard, the other cases.
   function pcView(c) {
     const items = caseItems();
     const info = (c.status === 'open' && !c.doneAt) || c.status === 'demo' ? '' : `<div class="mut" style="margin-bottom:6px">${caseState(c)}</div>`;
-    let h = blackBox(esc(c.title), `<div class="tmh-top">${caseImg(c)}<div class="tmh-main">${info}${storyBox(c)}<hr class="tmh-hr">${stepBox(c)}</div></div>`, caseState(c, true));
-    h += blackBox('Chapters', chapterList(c));
+    let h = blackBox(esc(c.title), `${chapterTabs(c)}<div class="tmh-top">${caseImg(c)}<div class="tmh-main">${info}${storyBox(c)}<hr class="tmh-hr">${stepBox(c)}</div></div>`, caseState(c, true));
     const hints = playing(c) && c.current && !c.current.locked;
     if (hints) h += hintRow(c);
     if (!c.demo && c.board) h += boardBox(c);
@@ -793,9 +787,8 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       p = document.createElement('div');
       p.id = 'tmh';
       p.addEventListener('click', onClick);
-      // A refresh rebuilds the panel: keep the "Previous story" fold as the player left it.
+      // A refresh rebuilds the panel: keep the folds as the player left them.
       p.addEventListener('toggle', (e) => {
-        if (e.target.classList && e.target.classList.contains('tmh-old')) storyOpen = e.target.open;
         if (e.target.classList && e.target.classList.contains('tmh-rd')) rdOpen[e.target.open ? 'add' : 'delete'](e.target.dataset.v);
       }, true);
       p.addEventListener('keydown', (e) => {
@@ -950,16 +943,14 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       setTimeout(() => ((copyMsg = ''), render()), 2000);
       return;
     }
-    if (what === 'ch' || what === 'read') {
-      const o = what === 'ch' ? chOpen : readOpen;
-      const k = Number(val);
-      const cur = state && state.case && state.case.current ? state.case.current.chapter : 0;
-      o[k] = !(o[k] !== undefined ? o[k] : what === 'ch' && k === cur);
+    if (what === 'ch') {
+      chSel = chSel === Number(val) ? 0 : Number(val); // a second click goes back to the newest part
       return render();
     }
     if (what === 'play' || what === 'live') {
       picked = true;
       replay = what === 'play' ? val || '' : '';
+      chSel = 0;
       store.set('tmh.replay', replay);
       flash = '';
       rateStars = 0;
@@ -1041,6 +1032,7 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
         else if (r.wait) flash = '';
         else if (r.correct) {
           flash = good('Correct.');
+          chSel = 0; // show the new part of the story
           const a = document.getElementById('tmh-ans');
           if (a) a.value = '';
         } else flash = bad(`Not correct: "${v}".`);
