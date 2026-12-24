@@ -8,7 +8,7 @@
 //   ?case=<id> on /state and /answer: replay a closed case the player unlocked (3x Xanax, "minigame case N")
 //   POST /hint     { case }            spends the Xanax hint balance on the next hint of the current step
 //   POST /unlock   { case }            spends 3 credits of the balance on a past (closed) case
-//   GET  /pic?id=<case id>             no key: { src } = the case picture as a data URL (D1 table pics;
+//   GET  /pic?id=<case id>             no key (a case after the next one: owner or tester key): { src } = the case picture as a data URL (D1 table pics;
 //                                      the first call copies it from the public repo, pics/<id>.jpg,
 //                                      or the shared pics/case.jpg when the case has no own picture)
 // Cron: every 5 minutes, reads the owner's events: hint Xanax goes to the player's balance.
@@ -549,6 +549,14 @@ async function ownerKey(env, me, body, fetcher) {
   return json({ ok: true });
 }
 
+// True for a case that starts after the next case: its picture is only for the owner and the testers.
+export async function picHidden(env, id, now) {
+  const c = await env.DB.prepare("SELECT start FROM cases WHERE id = ?").bind(id).first();
+  if (!c || c.start <= now) return false;
+  const next = await env.DB.prepare("SELECT id FROM cases WHERE start > ? ORDER BY start ASC LIMIT 1").bind(now).first();
+  return !next || next.id !== id;
+}
+
 // A case picture: kept in D1 as a data URL. The first call copies it from the public repo.
 export async function picture(env, id, now, fetcher = fetch) {
   if (!/^[a-z0-9]{1,12}$/.test(id || "")) return null;
@@ -573,9 +581,18 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === "/health") return json({ ok: true });
     if (req.method === "GET" && url.pathname === "/pic") {
-      const src = await picture(env, url.searchParams.get("id"), Date.now(), fetcher).catch(() => null);
+      const id = url.searchParams.get("id") || "";
+      const now = Date.now();
+      // A future case: players see only the next one. Later cases: only the owner and the testers.
+      const later = await picHidden(env, id, now);
+      if (later) {
+        const k = keyOf(req);
+        const me = k ? await player(env, k, now, fetcher).catch(() => null) : null;
+        if (!me || !(await isDev(env, me.id))) return fail(404, "No picture.");
+      }
+      const src = await picture(env, id, now, fetcher).catch(() => null);
       if (!src) return fail(404, "No picture.");
-      return new Response(JSON.stringify({ src }), { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=86400", ...CORS } });
+      return new Response(JSON.stringify({ src }), { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": later ? "private, no-store" : "public, max-age=86400", ...CORS } });
     }
     if (env.PER_IP) {
       const ip = req.headers.get("CF-Connecting-IP") || "x";
