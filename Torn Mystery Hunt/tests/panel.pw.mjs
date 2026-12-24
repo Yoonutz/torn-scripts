@@ -371,7 +371,9 @@ for (const w of [1280, 390]) { // The Home page: shown one time after the first 
   await page.waitForTimeout(200);
   const t = await page.textContent('#tmh');
   check(t.includes('Hello, Alex.') && t.includes('What you do') && t.includes('Key facts') && !(await page.$('#tmh .tmh-chs')) && !(await page.$('#tmh-home')), 'Home text @' + w);
-  check((await page.locator('#tmh .tmh-home ol li').count()) === 4 && t.includes('1, 2 and 3 credits') && t.includes('3 credits for each case'), 'Home steps and prices @' + w);
+  check((await page.locator('#tmh .tmh-home ol li').count()) === 4 && t.includes('1, 2 and 3 credits') && t.includes('You can unlock them with credits.'), 'Home steps and prices @' + w);
+  const kf = await page.$$eval('#tmh .tmh-kf b', (l) => l.map((x) => x.textContent).join('|'));
+  check(kf === 'Demo case|New case|Chapters|Answers|Hints|Past cases', 'key facts: ' + kf);
   const go = await page.$$eval('#tmh .tmh-go button', (l) => l.map((x) => x.textContent + ':' + x.dataset.v));
   check(go.join('|') === 'Start: The Sleeping Guard:|Try the demo case:demo', 'Home buttons: ' + go.join('|'));
   await common(page, 'home-' + w);
@@ -400,9 +402,32 @@ for (const w of [1280, 390]) { // The Home page: shown one time after the first 
   await page.waitForSelector('#tmh .tmh-chs');
   await page.waitForTimeout(200);
   check(!(await page.$('#tmh .tmh-home')), 'Home shows to a player who played before');
-  // From the Home link, the case on screen has a Continue button.
+  // One case in progress: Continue opens it.
   await page.click('#tmh-home');
-  check((await page.textContent('#tmh .tmh-go button')) === 'Continue: The Sleeping Guard', 'Continue button');
+  const go = await page.$$eval('#tmh .tmh-go button', (l) => l.map((x) => x.textContent).join('|'));
+  check(go === 'Continue an open case|Try the demo case', 'Home buttons, one open case: ' + go);
+  await page.click('#tmh [data-act="resume"]');
+  await page.waitForTimeout(200);
+  check(!!(await page.$('#tmh .tmh-chs')) && (await page.textContent('#tmh [data-v="filter"]')) === 'Filter', 'Continue with one open case');
+  await browser.close();
+}
+for (const w of [1280, 390]) { // More than one case in progress: Continue goes to the Cases list, with only the open cases.
+  const more = clone(base);
+  more.demo.step = 3;
+  Object.assign(more.past[0], { step: 4, total: 10 }); // not purchased: the player cannot continue it
+  Object.assign(more.past[1], { step: 5, total: 10 });
+  const { browser, page } = await open(w, more);
+  await page.waitForSelector('#tmh .tmh-chs');
+  await page.waitForTimeout(200);
+  await page.click('#tmh-home');
+  const go = await page.$$eval('#tmh .tmh-go button', (l) => l.map((x) => x.textContent).join('|'));
+  check(go === 'Continue an open case', 'Home buttons, 3 open cases: ' + go);
+  await page.click('#tmh [data-act="resume"]');
+  await page.waitForTimeout(900);
+  const names = await page.$$eval('#tmh .tmh-cl:not(.off) .tmh-cn b', (l) => l.map((x) => x.textContent).join('|'));
+  check(names === 'The Sleeping Guard|The Silent Watcher|Old Two', 'open cases in the list: ' + names);
+  const seen = await page.evaluate(() => { const b = document.querySelector('#tmh .tmh-fbar').getBoundingClientRect(); return b.top >= 0 && b.bottom < innerHeight; });
+  check(seen, 'the Cases list is not on screen @' + w);
   await browser.close();
 }
 if (fails.length) { console.error('FAIL\n' + fails.join('\n')); process.exit(1); }
