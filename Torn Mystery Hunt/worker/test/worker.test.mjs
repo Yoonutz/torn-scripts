@@ -106,6 +106,23 @@ test("full case: finish puts the player on the board", async () => {
   assert.equal(s.case.board[0].name, "Alex");
 });
 
+test("leaderboard: only a player who solved the case gets it; the owner always gets it", async () => {
+  const { env } = setup(-2 * DAY - 1000);
+  const at = Date.now() - 60e3;
+  const put = (c, p, t) => env.DB.prepare("INSERT INTO progress (case_id, player, step, done_at) VALUES (?, ?, 3, ?)").bind(c, p, t).run();
+  const id = (await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).case.id;
+  await put(id, 77, at);
+  let raw = await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa");
+  assert.equal("board" in raw.case, false); // old scripts show no box when it is missing
+  assert.equal(JSON.stringify(raw).includes('"id":77'), false);
+  assert.equal((await call(env, "GET", "/state", "oooooooooooooooo")).case.board.length, 1);
+  for (const a of ["super store", "personal computer"]) await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: a });
+  assert.equal("board" in (await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).case, false); // not after a part of the case
+  const last = await call(env, "POST", "/answer", "aaaaaaaaaaaaaaaa", { answer: "spy camera" });
+  assert.deepEqual(last.state.case.board.map((b) => b.id), [77, 123]);
+  assert.equal(last.state.case.place, 2);
+});
+
 const xa = (id, q, msg, t2) => ({ id, timestamp: t2, event: `You were sent ${q} Xanax from <a href="https://www.torn.com/profiles.php?XID=123">Alex</a>${msg ? " with the message: " + msg : ""}` });
 
 test("owner key: only the owner can save it; hint Xanax fills the balance; the player buys hints on the page", async () => {
@@ -171,6 +188,7 @@ test("closed case: 3x Xanax with 'minigame case N' unlocks a replay ($2m from ol
   s = await call(env, "GET", "/state?case=c1", "aaaaaaaaaaaaaaaa");
   assert.equal(s.case.status, "replay");
   assert.equal(s.case.current.label, "1A");
+  assert.equal(s.case.board, undefined); // no leaderboard before the past case is solved
   assert.equal(s.past[0].unlocked, true);
   EVENTS = [xa("h1", "1x", "mystery hunt minigame", t)];
   assert.deepEqual((await poll(env, Date.now(), fakeTorn)).payments, ["balance +1"]);
@@ -202,7 +220,7 @@ test("developer tools: only the owner; free hint, solve, unlock, reset; dev fini
   assert.ok(s.case.doneAt);
   assert.equal(s.case.board.length, 1); // the owner sees his own developer run, marked
   assert.equal(s.case.board[0].dev, true);
-  assert.equal((await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).case.board.length, 0); // other players do not
+  assert.equal((await call(env, "GET", "/state", "aaaaaaaaaaaaaaaa")).case.board, undefined); // other players do not
   assert.equal((await call(env, "POST", "/dev", "oooooooooooooooo", { act: "reset" })).ok, true);
   s = await call(env, "GET", "/state", "oooooooooooooooo");
   assert.equal(s.case.step, 0);

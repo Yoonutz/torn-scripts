@@ -15,7 +15,7 @@
 <li><b>Credits:</b> purchase credits with Xanax: 1 Xanax = 1 credit. Xanax sent to <a href="https://www.torn.com/profiles.php?XID=2805199">KamiRen</a> with the message <b>mystery hunt minigame</b> (not case sensitive) counts as a credit purchase, approximately 5 minutes later. Xanax sent without the message counts as a donation.</li>
 <li><b>Hints:</b> Hint 1 costs 1 credit (a first clue), Hint 2 costs 2 credits (a stronger clue), Hint 3 costs 3 credits (the answer). Buy each hint with the Buy button. One press buys one hint. Credits that you do not spend stay for later.</li>
 <li><b>Demo case:</b> always open, all chapters open, free hints, no leaderboard.</li>
-<li><b>Leaderboard</b> by finish time. The solution shows when the case closes.</li>
+<li><b>Leaderboard</b> by finish time. You see it only after you solve the case. The solution shows when the case closes.</li>
 <li><b>Rating:</b> after you solve a case, give it 1 to 5 stars and feedback (optional). You can change them for 15 minutes. The Cases list shows the average rating of each case.</li>
 <li><b>Past cases:</b> buy a past case for 3 credits with its Buy button. All chapters open. Replays are not on the leaderboard.</li>
 </ul>
@@ -29,7 +29,7 @@
 <summary><b>API key use (Torn API ToS)</b></summary>
 <ul>
 <li><b>Data storage:</b> game server: your Torn ID, name, property, faction and job names, answer times, step and hints, for the leaderboard. Your key: only in your userscript manager.</li>
-<li><b>Data sharing:</b> the leaderboard shows your name, finish time and hint count. Nothing else.</li>
+<li><b>Data sharing:</b> the leaderboard shows your name, finish time and hint count to the players who solved the same case. Nothing else.</li>
 <li><b>Purpose of use:</b> the game: story text about you, answer checks, hints.</li>
 <li><b>Key storage and sharing:</b> the key goes to the game server with each request, only to read your own profile, faction and job. The server keeps only a hash of it.</li>
 <li><b>Key access level:</b> Public.</li>

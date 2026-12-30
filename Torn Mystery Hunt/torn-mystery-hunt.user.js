@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.49
+// @version      1.0.50
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.49';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.50';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -173,6 +173,7 @@
 #tmh .devrow{display:flex;gap:6px;flex-wrap:wrap}
 #tmh .tmh-lbw{border-radius:5px;overflow:hidden;background:#333;box-shadow:0 1px 3px rgba(0,0,0,.5);color:#ddd}
 #tmh .tmh-lbh{background:linear-gradient(#555,#333);color:#fff;font-weight:bold;padding:0 10px;line-height:30px;border-bottom:1px solid #222}
+#tmh .tmh-lbm{padding:0 10px;line-height:27px}
 #tmh .tmh-lb{width:100%;border-collapse:collapse;font-size:12px}
 #tmh .tmh-lb th{background:linear-gradient(#535353,#333);color:#fff;font-weight:bold;text-align:left;padding:0 10px;line-height:27px;border-bottom:1px solid #222;border-right:1px solid #222}
 #tmh .tmh-lb td{color:#ddd;padding:0 10px;line-height:27px;border-bottom:1px solid #222;border-right:1px solid #222;background:#333}
@@ -365,7 +366,11 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     const mock = MOCK.map((name, i) => ({ id: -(i + 1), name, at: t0 + (i + 1) * 3 * 3600e3 + i * 7 * 60e3, mock: true }));
     return [...b, ...mock].sort((x, y) => x.at - y.at);
   }
+  // Only a player who solved the case sees it: other players could ask the names on it for the answers.
+  // The server sends it only then (and to developers, who see it with Developer mode on).
   function boardBox(c) {
+    const box = (inner) => `<div class="tmh-lbw"><div class="tmh-lbh">Leaderboard</div>${inner}</div>`;
+    if (!c.doneAt && !(state.dev && store.get('tmh.dev', false))) return box(`<div class="tmh-lbm">${c.status === 'closed' ? 'Only players who solved this case see the leaderboard.' : 'You see the leaderboard after you solve this case.'}</div>`);
     const b = mockBoard(c, c.board || []);
     const me = state && state.player ? String(state.player.id) : '';
     const medal = ['#e8b923', '#c0c0c0', '#cd7f32'].map((c) => `<span class="tmh-ico" style="color:${c}">${ICON.medal}</span>`); // gold, silver, bronze
@@ -378,8 +383,8 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       if (k && i > show[k - 1] + 1) rows += '<tr class="gap"><td>...</td><td></td><td></td></tr>';
       rows += row(b[i], i);
     });
-    if (!b.length) rows = '<tr class="gap"><td colspan="3">Nobody solved the case yet.</td></tr>';
-    return `<div class="tmh-lbw"><div class="tmh-lbh">Leaderboard</div><table class="tmh-lb"><thead><tr><th>Position</th><th>Player</th><th>Finished</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    if (!b.length) rows = `<tr class="gap"><td colspan="3">${c.status === 'replay' ? 'Nobody solved this case before it closed.' : 'Nobody solved the case yet.'}</td></tr>`;
+    return box(`<table class="tmh-lb"><thead><tr><th>Position</th><th>Player</th><th>Finished</th></tr></thead><tbody>${rows}</tbody></table>`);
   }
 
   // Developer tools: the server sends this list only for the owner's key and checks each action again.
@@ -779,7 +784,7 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     let h = blackBox(esc(c.title), `${chapterTabs(c)}<div class="tmh-top">${caseImg(c)}<div class="tmh-main">${info}${storyBox(c)}<hr class="tmh-hr">${stepBox(c)}</div></div>`, caseState(c, true));
     const hints = playing(c) && c.current && !c.current.locked;
     if (hints) h += hintRow(c);
-    if (!c.demo && c.board) h += boardBox(c);
+    if (!c.demo) h += boardBox(c);
     if (items.length) h += blackBox('Cases', caseList(items, replay, !hints));
     return h;
   }
@@ -806,7 +811,7 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
 <span class="tmh-par">This is a journey through the dark streets of Torn City. A guard sleeps until noon, and the safe stands open. A parcel leaves the depot and does not arrive. The police have no time for one more case.</span>
 <span class="tmh-par">Thus, the case is yours. From today, you are the detective. Each case is a story, and you are in it. The stories use your name, property, faction and job.</span>
 <span class="tmh-par">The clues are on the Torn pages that you open each day. Follow them, and close the case before it closes on you.</span></div></div><hr class="tmh-hr">
-<div class="tmh-lab2">What you do</div><ol><li>Read the story and the question.</li><li>Find the answer on a Torn page, for example a shop or an item.</li><li>Type the answer. If it is correct, the story continues.</li><li>Solve all chapters before the case closes. The leaderboard shows your finish time.</li></ol>
+<div class="tmh-lab2">What you do</div><ol><li>Read the story and the question.</li><li>Find the answer on a Torn page, for example a shop or an item.</li><li>Type the answer. If it is correct, the story continues.</li><li>Solve all chapters before the case closes. Then you see the leaderboard, with your finish time.</li></ol>
 <div class="tmh-go">${go.map(([what, id, label]) => `<button class="go" data-act="${what}" data-v="${esc(id)}">${esc(label)}</button>`).join('')}</div></div>`;
     return blackBox('Welcome', hello) + blackBox('Key facts', facts.map(([k, v]) => `<div class="tmh-kf"><b>${k}</b><span>${v}</span></div>`).join(''));
   }

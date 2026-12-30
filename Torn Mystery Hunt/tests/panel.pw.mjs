@@ -124,8 +124,8 @@ async function common(page, name) {
   check(Math.abs((await top('#tmh .tmh-hr')) - 60) < 3, 'a chapter with no story does not go to its question: ' + (await top('#tmh .tmh-hr')));
   await page.setViewportSize({ width: 1280, height: 900 });
   check(await page.evaluate(() => [...document.querySelectorAll('#tmh .note a')].some((x) => x.textContent === 'Super Store')), 'Super Store link');
-  const lb = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tr')].map((r) => [...r.children].map((c) => c.textContent.trim())));
-  check(lb[0].join('|') === 'Position|Player|Finished' && lb[2][1] === 'Watson', 'leaderboard');
+  // Not solved: no leaderboard, also when a saved state still has it. The box tells when it shows.
+  check((await page.textContent('#tmh .tmh-lbw')) === 'LeaderboardYou see the leaderboard after you solve this case.' && !(await page.textContent('#tmh')).includes('Watson'), 'leaderboard before the case is solved: ' + (await page.textContent('#tmh .tmh-lbw')));
   const tiles = await page.$$eval('#tmh .tmh-cl .tmh-cn b', (l) => l.map((x) => x.textContent));
   check(tiles.join('|') === base.live.title + '|The Bitter Gift|Old One|Old Two|The Silent Watcher', 'case list: ' + tiles.join('|'));
   check((await page.locator('#tmh .tmh-cl.cur').count()) === 1 && /This weekThe Sleeping GuardCloses \w+/.test(t), 'case on screen in the list');
@@ -237,14 +237,25 @@ for (const [min, locked] of [[5, false], [-1, true]]) { // the rating can change
   await common(page, 'rating-' + (locked ? 'locked' : 'open'));
   await browser.close();
 }
-const big = clone(base);
+const big = clone(solved);
 big.case.board = Array.from({ length: 20 }, (_, i) => ({ id: i === 11 ? 123 : 1000 + i, name: 'P' + (i + 1), at: Date.now() - (20 - i) * 60e3 }));
 {
   const { browser, page } = await open(1280, big);
   await page.waitForSelector('#tmh .tmh-lb');
+  check((await page.$$eval('#tmh .tmh-lb th', (l) => l.map((x) => x.textContent).join('|'))) === 'Position|Player|Finished', 'leaderboard head');
   const rows = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tbody tr')].map((r) => [...r.children].slice(0, 2).map((c) => c.textContent.trim()).join(' ').trim()));
   check(rows.join('|').replace(/ +/g, ' ') === '#1 P1|#2 P2|#3 P3|#4 P4|#5 P5|...|#12 P12|...|#20 P20' && (await page.locator('#tmh .tmh-lb td .tmh-ico svg').count()) === 3, 'board rows: ' + rows.join('|'));
   check(!/[\u{1F300}-\u{1FAFF}\u2713\u2715\u25B6]/u.test(await page.textContent('#tmh')), 'emoji icon left in the game');
+  await browser.close();
+}
+for (const [status, doneAt, want] of [['closed', null, 'Only players who solved this case see the leaderboard.'], ['replay', null, 'You see the leaderboard after you solve this case.'], ['replay', now, 'Nobody solved this case before it closed.']]) {
+  const st = clone(solved);
+  Object.assign(st.case, { status, doneAt, solution: [] }, doneAt ? { board: [] } : { step: 2, current: base.case.current });
+  if (!doneAt) delete st.case.board; // as the server sends it
+  const { browser, page } = await open(390, st);
+  await page.waitForSelector('#tmh .tmh-lbw');
+  check((await page.textContent('#tmh .tmh-lbw')).endsWith(want), `leaderboard text, ${status}: ` + (await page.textContent('#tmh .tmh-lbw')));
+  await common(page, 'board-' + status);
   await browser.close();
 }
 const devState = clone(base);
