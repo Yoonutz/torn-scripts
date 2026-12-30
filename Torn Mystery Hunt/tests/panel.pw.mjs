@@ -125,7 +125,7 @@ async function common(page, name) {
   await page.setViewportSize({ width: 1280, height: 900 });
   check(await page.evaluate(() => [...document.querySelectorAll('#tmh .note a')].some((x) => x.textContent === 'Super Store')), 'Super Store link');
   // Not solved: no leaderboard, also when a saved state still has it. The box tells when it shows.
-  check((await page.textContent('#tmh .tmh-lbw')) === 'LeaderboardYou see the leaderboard after you solve this case.' && !(await page.textContent('#tmh')).includes('Watson'), 'leaderboard before the case is solved: ' + (await page.textContent('#tmh .tmh-lbw')));
+  check((await page.textContent('#tmh .tmh-lbw')) === 'LeaderboardFinish the case to see the leaderboard' && !(await page.textContent('#tmh')).includes('Watson'), 'leaderboard before the case is solved: ' + (await page.textContent('#tmh .tmh-lbw')));
   const tiles = await page.$$eval('#tmh .tmh-cl .tmh-cn b', (l) => l.map((x) => x.textContent));
   check(tiles.join('|') === base.live.title + '|The Bitter Gift|Old One|Old Two|The Silent Watcher', 'case list: ' + tiles.join('|'));
   check((await page.locator('#tmh .tmh-cl.cur').count()) === 1 && /This weekThe Sleeping GuardCloses \w+/.test(t), 'case on screen in the list');
@@ -248,7 +248,7 @@ big.case.board = Array.from({ length: 20 }, (_, i) => ({ id: i === 11 ? 123 : 10
   check(!/[\u{1F300}-\u{1FAFF}\u2713\u2715\u25B6]/u.test(await page.textContent('#tmh')), 'emoji icon left in the game');
   await browser.close();
 }
-for (const [status, doneAt, want] of [['closed', null, 'Only players who solved this case see the leaderboard.'], ['replay', null, 'You see the leaderboard after you solve this case.'], ['replay', now, 'Nobody solved this case before it closed.']]) {
+for (const [status, doneAt, want] of [['closed', null, 'Finish the case to see the leaderboard'], ['replay', null, 'Finish the case to see the leaderboard'], ['replay', now, 'Nobody solved this case before it closed.']]) {
   const st = clone(solved);
   Object.assign(st.case, { status, doneAt, solution: [] }, doneAt ? { board: [] } : { step: 2, current: base.case.current });
   if (!doneAt) delete st.case.board; // as the server sends it

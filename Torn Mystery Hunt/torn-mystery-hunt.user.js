@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.50
+// @version      1.0.51
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.50';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.51';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -370,7 +370,7 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
   // The server sends it only then (and to developers, who see it with Developer mode on).
   function boardBox(c) {
     const box = (inner) => `<div class="tmh-lbw"><div class="tmh-lbh">Leaderboard</div>${inner}</div>`;
-    if (!c.doneAt && !(state.dev && store.get('tmh.dev', false))) return box(`<div class="tmh-lbm">${c.status === 'closed' ? 'Only players who solved this case see the leaderboard.' : 'You see the leaderboard after you solve this case.'}</div>`);
+    if (!c.doneAt && !(state.dev && store.get('tmh.dev', false))) return box('<div class="tmh-lbm">Finish the case to see the leaderboard</div>');
     const b = mockBoard(c, c.board || []);
     const me = state && state.player ? String(state.player.id) : '';
     const medal = ['#e8b923', '#c0c0c0', '#cd7f32'].map((c) => `<span class="tmh-ico" style="color:${c}">${ICON.medal}</span>`); // gold, silver, bronze
