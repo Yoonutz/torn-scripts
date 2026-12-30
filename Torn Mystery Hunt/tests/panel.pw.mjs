@@ -39,6 +39,10 @@ const check = (ok, msg) => { if (!ok) fails.push(msg); };
 check(!SCRIPT.includes('base64,'), 'the script must not carry pictures: they come from the server');
 const PAGE = '<html><head></head><body style="margin:0;background:#242424"><div id="nav-friends_list"><div><a href="#"><span class="linkName">Friends</span></a></div></div><div class="content-wrapper" role="main" style="max-width:784px;margin:0 auto;padding:10px"><div style="color:#888">Torn page</div></div></body></html>';
 
+// Opens the years, then the months, of the Cases list (they start collapsed).
+async function unfold(page) {
+  for (const c of ['y', 'm']) while (await page.$(`#tmh .tmh-grp.${c}[aria-expanded="false"]`)) await page.click(`#tmh .tmh-grp.${c}[aria-expanded="false"]`);
+}
 async function open(width, state, gm) {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: shots ? 2 : 1 });
@@ -88,6 +92,9 @@ async function common(page, name) {
   await page.click('#tmh [data-act="hist"]');
   const ev = await page.$$eval('#tmh .tmh-hist .tmh-ev', (l) => l.map((x) => x.textContent));
   check(ev.length === 2 && ev[0] === 'You bought the past case Old Two for 3 credits.19:00:0622/12/26', 'history rows: ' + ev.join(' | '));
+  check(!t.includes('Old One') && t.includes('1970'), 'past weeks do not start collapsed');
+  await unfold(page);
+  const t2 = await page.textContent('#tmh');
   const r = await page.evaluate(() => {
     const R = (q) => document.querySelector(q).getBoundingClientRect().right;
     return [R('#tmh [data-act="hist"]'), R('#tmh [data-act="buy"]'), R('#tmh [data-act="unlock"]'), R('#tmh .tmh-cl:not(.off) .tmh-cc')];
@@ -120,9 +127,9 @@ async function common(page, name) {
   const lb = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-lb tr')].map((r) => [...r.children].map((c) => c.textContent.trim())));
   check(lb[0].join('|') === 'Position|Player|Finished' && lb[2][1] === 'Watson', 'leaderboard');
   const tiles = await page.$$eval('#tmh .tmh-cl .tmh-cn b', (l) => l.map((x) => x.textContent));
-  check(tiles.join('|') === base.live.title + '|The Bitter Gift|The Silent Watcher|Old One|Old Two', 'case list: ' + tiles.join('|'));
-  check((await page.locator('#tmh .tmh-cl.cur').count()) === 1 && t.includes('This week · closes'), 'case on screen in the list');
-  check(t.includes('Past · 3 credits') && /Purchased, \w+/.test(t) && !t.includes('minigame case') && !t.includes('Case 1') && (t.match(/Purchase credits with Xanax/g) || []).length === 1 && !/\dx Xanax/.test(t), 'credits text: one message, no Xanax prices');
+  check(tiles.join('|') === base.live.title + '|The Bitter Gift|Old One|Old Two|The Silent Watcher', 'case list: ' + tiles.join('|'));
+  check((await page.locator('#tmh .tmh-cl.cur').count()) === 1 && /This weekThe Sleeping GuardCloses \w+/.test(t), 'case on screen in the list');
+  check(t2.includes('Past · 3 credits') && /Purchased, \w+/.test(t2) && !t.includes('minigame case') && !t.includes('Case 1') && (t.match(/Purchase credits with Xanax/g) || []).length === 1 && !/\dx Xanax/.test(t), 'credits text: one message, no Xanax prices');
   await page.click('#tmh [data-act="unlock"][data-v="c001"]');
   await page.waitForTimeout(200);
   check(urls.some((u) => u.startsWith('POST') && u.includes('/unlock')) && urls.some((u) => u.includes('/state?case=c001')), 'Buy past case: ' + urls.slice(-3).join(' | '));
@@ -154,7 +161,9 @@ async function common(page, name) {
   const { browser, page } = await open(390, base);
   await page.waitForSelector('#tmh .tmh-top');
   const t = await page.textContent('#tmh');
-  check((await page.locator('#tmh .tmh-hl').count()) === 4 && (await page.locator('#tmh .tmh-cl').count()) === 5 && t.includes('A lens is part of a camera.'), 'phone layout');
+  check((await page.locator('#tmh .tmh-hl').count()) === 4 && (await page.locator('#tmh .tmh-cl').count()) === 3 && t.includes('A lens is part of a camera.'), 'phone layout');
+  await unfold(page);
+  check((await page.locator('#tmh .tmh-cl').count()) === 5, 'phone: past cases');
   await common(page, 'phone-step');
   await browser.close();
 }
@@ -207,6 +216,7 @@ Object.assign(solved.case, { doneAt: now - 60e3, tale: ['Start', ...[1, 2, 3, 4,
   const off = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-copy')].map((e) => { const m = (x) => { const r = x.getBoundingClientRect(); return r.top + r.height / 2; }; const t = e.querySelector('.ok'); return t ? Math.abs(m(t) - m(e.querySelector('button'))) : 99; }));
   check(off.length === 2 && off.every((d) => d <= 1), 'message not in the middle of the button: ' + off);
   // The average rating shows on the rated cases only; a case row reacts to the mouse.
+  await unfold(page);
   const rows = await page.evaluate(() => [...document.querySelectorAll('#tmh .tmh-cl')].map((r) => r.querySelector('b').textContent + ':' + ((r.querySelector('.tmh-avg') || {}).textContent || '')));
   check(rows.includes('The Silent Watcher:5.0') && rows.includes('The Sleeping Guard:4.3') && rows.includes('Old One:'), 'case stars: ' + rows);
   const look = () => page.evaluate(() => { const r = document.querySelector('#tmh .tmh-cl'); return getComputedStyle(r).backgroundColor + getComputedStyle(r.querySelector('.tmh-ci')).transform; });
@@ -267,9 +277,10 @@ devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, l
   check((await page.locator('#tmh .tmh-lb tbody tr').count()) >= 7 && dt.includes('(sample, only developers see this row)'), 'dev sample players on the board');
   check(dt.includes('Ratings and feedback') && /The Sleeping Guard\s*4\.5\s*\(2 ratings\)/.test(dt), 'dev ratings list');
   // Developer mode: all cases open. The unbought past case shows as for a player (lock and Buy), but a click plays it; the later cases are playable rows, 3 at first.
+  const heads = async () => (await page.$$eval('#tmh .tmh-sect', (l) => l.map((x) => x.textContent))).join('|');
+  check((await heads()) === 'This week|Next week|Later weeks|Past weeks|Demo', 'dev sections: ' + (await heads()));
+  await unfold(page);
   check(!!(await page.$('#tmh [data-act="unlock"][data-v="c001"]')) && !!(await page.$('#tmh .tmh-cl[data-act="play"][data-v="c001"]')), 'dev: past case not playable');
-  await page.click('#tmh [data-act="cmenu"][data-v="rows"]');
-  await page.click('#tmh [data-act="crows"][data-v="all"]');
   check((await page.locator('#tmh .tmh-cl[data-act="play"][data-v^="c00"]').count()) >= 7 && (await page.textContent('#tmh')).includes('Later 7'), 'dev: later cases listed');
   check(!(await page.isVisible('#tmh .tmh-rv')), 'ratings list is not collapsed at the start');
   await page.click('#tmh .tmh-rd summary');
@@ -305,10 +316,11 @@ devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, l
   check(nav === 'nav-enemies_list|Mystery Hunt|false', 'mobile row: ' + nav);
   await browser.close();
 }
-{ // The bar above the Cases list: search, filters, sort and number of rows. Only shown rows ask for a picture.
+{ // The Cases list: sections, years and months; search, filters, sort and number of rows. Only shown rows ask for a picture.
   const many = clone(base);
-  // Past 0-2 finished, 3-4 in progress, 5-7 not started; 6-7 not purchased.
-  many.past = Array.from({ length: 8 }, (_, i) => ({ id: 'c1' + i, no: 10 + i, title: 'Past ' + 'HGFEDCBA'[i], start: 1000 + i, unlocked: i < 6, total: 10, step: i < 3 ? 10 : i < 5 ? i : 0, doneAt: i < 3 ? 5000 : null }));
+  // Past 0-2 (Nov 2026) finished, 3-4 (Dec 2026) in progress, 5-7 not started (5 Dec 2026, 6-7 Jan 2027); 6-7 not purchased.
+  const at = [[2026, 10, 2], [2026, 10, 16], [2026, 10, 30], [2026, 11, 7], [2026, 11, 14], [2026, 11, 28], [2027, 0, 1], [2027, 0, 18]];
+  many.past = Array.from({ length: 8 }, (_, i) => ({ id: 'c1' + i, no: 10 + i, title: 'Past ' + 'HGFEDCBA'[i], start: Date.UTC(...at[i]), unlocked: i < 6, total: 10, step: i < 3 ? 10 : i < 5 ? i : 0, doneAt: i < 3 ? 5000 : null }));
   many.stars = { c10: { avg: 4.5, n: 2 }, c11: { avg: 3, n: 1 } };
   const { browser, page, urls } = await open(1280, many);
   await page.waitForSelector('#tmh .tmh-top');
@@ -318,15 +330,48 @@ devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, l
   const menu = (v) => page.click(`#tmh [data-act="cmenu"][data-v="${v}"]`);
   const pick = (act, v) => page.click(`#tmh [data-act="${act}"][data-v="${v}"]`);
   const text = () => page.textContent('#tmh .tmh-cwrap');
+  // The list as text: "# section", "> closed group", "v open group", "- case".
+  const tree = () => page.$$eval('#tmh .tmh-sect, #tmh .tmh-grp, #tmh .tmh-cl', (l) => l.map((e) => (e.matches('.tmh-sect') ? '# ' + e.textContent : e.matches('.tmh-grp') ? (e.getAttribute('aria-expanded') === 'true' ? 'v ' : '> ') + e.textContent : '- ' + e.querySelector('.tmh-cn b').textContent)).join('|'));
+  const grp = (n) => page.click(`#tmh .tmh-grp:text-is("${n}")`);
   const total = 8 + 3; // the demo, this week and the next case
-  check((await titles()).length === 6 && (await text()).includes(`6 of ${total} cases`), 'first list: ' + (await titles()).join());
-  check((await past()) === 'ABC', 'this week first, then the newest past cases: ' + (await past()));
-  check(!urls.some((u) => u.includes('pic?id=c10')), 'a hidden row asked for its picture');
+  const top = '# This week|- The Sleeping Guard|# Next week|- The Bitter Gift|# Past weeks|';
+  const end = '|# Demo|- The Silent Watcher';
+  check((await tree()) === top + '> 2027|> 2026' + end, 'first list: ' + (await tree()));
+  check(!urls.some((u) => /pic\?id=c1\d/.test(u)), 'a case in a collapsed month asked for its picture');
+  check(!(await page.$('#tmh .tmh-cnt')) && !(await page.$('#tmh [data-act="cmenu"][data-v="rows"]')), 'Show has no function here: it must not be in the bar');
+  await grp('2026');
+  check((await tree()) === top + '> 2027|v 2026|> December 2026|> November 2026' + end, 'open a year: ' + (await tree()));
+  await grp('December 2026');
+  check((await tree()) === top + '> 2027|v 2026|v December 2026|- Past C|- Past D|- Past E|> November 2026' + end, 'open a month: ' + (await tree()));
+  await page.waitForTimeout(300); // the pictures of the month arrive and the panel renders again
+  check((await page.evaluate(() => document.activeElement.textContent)) === 'December 2026', 'the month loses the keyboard focus');
+  await grp('2027');
+  await grp('January 2027');
+  check((await past()) === 'ABCDE', 'a case that starts on 1 January 00:00 TCT belongs to January: ' + (await tree()));
+  await grp('January 2027');
+  await grp('2027');
+  await grp('2026');
+  check((await tree()) === top + '> 2027|> 2026' + end, 'collapse: ' + (await tree()));
+  // A search or a filter opens the months that have a result. A click can collapse them.
+  await page.click('#tmh-q');
+  await page.keyboard.type('past c');
+  check((await tree()) === '# Past weeks|v 2026|v December 2026|- Past C' && (await page.evaluate(() => document.activeElement.id)) === 'tmh-q', 'search: ' + (await tree()));
+  await grp('December 2026');
+  check((await tree()) === '# Past weeks|v 2026|> December 2026', 'collapse a month in the results: ' + (await tree()));
+  await page.click('#tmh-q');
+  await page.keyboard.type('zz');
+  check((await text()).includes('No cases found') && (await text()).includes('Clear filters'), 'no result: ' + (await text()));
+  await page.click('#tmh [data-act="fclear"]');
+  check((await tree()) === top + '> 2027|> 2026' + end && (await page.inputValue('#tmh-q')) === '', 'Clear filters: ' + (await tree()));
+  await menu('filter');
+  await pick('cfilter', 'past');
+  check((await past()) === 'ABCDEF' && (await text()).includes('6 of 8 cases'), 'Show 6 limits a filtered list: ' + (await text()));
   await menu('rows');
   await pick('crows', 'all');
-  check((await past()) === 'ABCDEFGH' && !(await page.$('#tmh .tmh-cnt')), 'Show all');
+  check((await past()) === 'ABCDEFGH' && (await text()).includes('8 of 8 cases'), 'Show all');
   check(!(await page.$('#tmh .tmh-dd.dropdown-opened')), 'the menu did not close after a selection');
   await menu('filter');
+  await pick('cfilter', 'past');
   await pick('cfilter', 'done');
   check((await titles()).join() === 'Past F,Past G,Past H' && !!(await page.$('#tmh .tmh-dd.dropdown-opened')), 'Finished: ' + (await titles()).join());
   await pick('cfilter', 'now');
@@ -337,7 +382,6 @@ devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, l
   await page.mouse.click(5, 5);
   check(!(await page.$('#tmh .tmh-dd.dropdown-opened')), 'a click outside did not close the menu');
   await page.click('#tmh [data-act="fclear"]');
-  check((await titles()).length === total, 'Clear filters');
   await menu('filter');
   await pick('cfilter', 'buy');
   check((await titles()).join() === 'Past A,Past B', 'Not purchased: ' + (await titles()).join());
@@ -347,16 +391,19 @@ devState.ratings = [{ id: 'c002', title: 'The Sleeping Guard', n: 2, avg: 4.5, l
   await pick('cfilter', 'new');
   await page.keyboard.press('Escape');
   check(!(await page.$('#tmh .tmh-dd.dropdown-opened')), 'Escape did not close the menu');
+  // Sort: this week stays at the top. By date: the years and months stay. By name, rating or progress: one list.
   const sorted = async (v) => { await menu('sort'); await pick('csort', v); return past(); };
-  check((await sorted('za')) === 'HGFEDCBA' && (await sorted('az')) === 'ABCDEFGH' && (await sorted('old')) === 'HGFEDCBA' && (await sorted('new')) === 'ABCDEFGH', 'sort by name and date');
+  await sorted('old');
+  check((await tree()) === top + '> 2026|> 2027' + end, 'Oldest first: ' + (await tree()));
+  await unfold(page);
+  check((await past()) === 'HGFEDCBA' && (await sorted('new')) === 'ABCDEFGH' && (await sorted('week')) === 'ABCDEFGH', 'sort by date');
+  check((await sorted('za')) === 'HGFEDCBA' && (await sorted('az')) === 'ABCDEFGH', 'sort by name');
   check((await sorted('stars')).startsWith('HG') && (await sorted('part')).startsWith('FGHDE'), 'sort by rating and progress: ' + (await past()));
-  await page.click('#tmh-q');
-  await page.keyboard.type('past c');
-  check((await titles()).join() === 'Past C' && (await page.evaluate(() => document.activeElement.id)) === 'tmh-q', 'search: ' + (await titles()).join());
-  await page.keyboard.type('zz');
-  check((await text()).includes('No cases found') && (await text()).includes('Clear filters'), 'no result: ' + (await text()));
-  await page.click('#tmh [data-act="fclear"]');
-  check((await titles()).length === total && (await page.inputValue('#tmh-q')) === '', 'Clear filters clears the search');
+  check((await tree()).startsWith(top + '- Past') && (await tree()).endsWith(end) && !(await page.$('#tmh .tmh-grp')), 'one list: ' + (await tree()));
+  await menu('rows');
+  await pick('crows', '6');
+  check((await past()).length === 6 && (await text()).includes(`${total - 2} of ${total} cases`), 'Show 6 in one list: ' + (await text()));
+  await sorted('week');
   await menu('filter');
   await page.focus('#tmh [data-act="cfilter"][data-v="done"]');
   await page.keyboard.press('Enter');
@@ -439,7 +486,7 @@ for (const w of [1280, 390]) { // More than one case in progress: Continue goes 
   await page.click('#tmh [data-act="resume"]');
   await page.waitForTimeout(900);
   const names = await page.$$eval('#tmh .tmh-cl:not(.off) .tmh-cn b', (l) => l.map((x) => x.textContent).join('|'));
-  check(names === 'The Sleeping Guard|The Silent Watcher|Old Two', 'open cases in the list: ' + names);
+  check(names === 'The Sleeping Guard|Old Two|The Silent Watcher', 'open cases in the list: ' + names);
   const seen = await page.evaluate(() => { const b = document.querySelector('#tmh .tmh-fbar').getBoundingClientRect(); return b.top >= 0 && b.bottom < innerHeight; });
   check(seen, 'the Cases list is not on screen @' + w);
   await browser.close();
