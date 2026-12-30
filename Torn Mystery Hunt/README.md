@@ -21,7 +21,7 @@ leaderboard.
 | Answers | Unlimited. More than 5 answers in 1 minute: wait 1 minute. |
 | Credits | Purchase credits with Xanax: 1 Xanax = 1 credit. Xanax sent to [KamiRen](https://www.torn.com/profiles.php?XID=2805199) with the message `mystery hunt minigame` (not case sensitive) counts as a credit purchase, approximately 5 minutes later. Xanax sent without the message counts as a donation. Credits that you do not spend stay for later. |
 | Hints | 3 for each step: Hint 1 costs 1 credit (a first clue), Hint 2 costs 2 credits (a stronger clue), Hint 3 costs 3 credits (the answer). Buy each hint with the Buy button. One press buys one hint. |
-| Leaderboard | By finish time. The solution shows when the case closes. |
+| Leaderboard | By finish time. You see it only after you solve the case. The solution shows when the case closes. |
 | Rating | After you solve a case, give it 1 to 5 stars and feedback (optional). You can change them for 15 minutes. The Cases list shows the average rating of each case. |
 | Past cases | Buy a past case for 3 credits with its Buy button: all chapters open, no end, hints stay paid, not on the leaderboard. |
 
@@ -36,7 +36,7 @@ leaderboard.
 | Item | Value |
 | --- | --- |
 | Data storage | Game server: your Torn ID, name, property, faction and job names, your answers' times, your step and hints, kept for the leaderboard. Your key: only in your userscript manager. |
-| Data sharing | The leaderboard shows your name, finish time and hint count to other players. Nothing else is shared. |
+| Data sharing | The leaderboard shows your name, finish time and hint count to the players who solved the same case. Nothing else is shared. |
 | Purpose of use | The game: story text about you, answer checks, hints. |
 | Key storage & sharing | The key goes to the game server with each request, only to read your own profile, faction and job. The server keeps only a hash of it, never the key. |
 | Key access level | Public |

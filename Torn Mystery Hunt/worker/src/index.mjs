@@ -1,7 +1,7 @@
 // mystery-hunt: server for the Torn Mystery Hunt panel.
 // Routes (all JSON, CORS open):
 //   GET  /health                       liveness
-//   GET  /state                        Authorization: ApiKey <player public key>; case, step, hints, board
+//   GET  /state                        Authorization: ApiKey <player public key>; case, step, hints, board (only after the case is solved)
 //   POST /answer   { answer }          same auth; checks one answer (more than 5 a minute -> 1 minute wait)
 //   POST /owner    { key }             owner only: saves the Limited key that reads hint payments
 //   POST /dev      { act, case }       owner only: developer tools (free hint, solve step, unlock all, refund, reset)
@@ -341,7 +341,10 @@ export async function state(env, me, now, want = "") {
   const clock = clockOf(cur, now, replay);
   const pr = await progress(env, cur.id, me.id);
   const c = { no: caseNo(cur.id), id: cur.id, title: cur.data.title, status: clock.status, start: cur.start, closes: clock.closes, nextOpen: clock.nextOpen, total: steps.length, step: pr.step, waitUntil: pr.wait_until > now ? pr.wait_until : 0 };
-  c.board = demo ? [] : await board(env, cur.id, clock.closes, me.id, devOn);
+  // Only a player who solved the case gets the leaderboard: other players could ask the names on it for the answers.
+  // No board at all (not an empty one): the script versions before 1.0.50 then show no leaderboard box.
+  if (demo) c.board = [];
+  else if (pr.done_at || devOn) c.board = await board(env, cur.id, clock.closes, me.id, devOn);
   if (demo) c.demo = true;
   c.tale = tale(cur.data, pr.step, !!pr.done_at, me.slots);
   // The chapters reached so far: title and step subtitles (solved steps and the open step). Nothing past them,
