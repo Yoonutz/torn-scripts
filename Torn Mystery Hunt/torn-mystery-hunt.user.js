@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Torn Minigame - Mystery Hunt
 // @namespace    kamiren.torn-mystery-hunt
-// @version      1.0.48
+// @version      1.0.49
 // @description  A detective minigame inside Torn. Each day a new clue sends you to a normal Torn page (a city shop, an item text). Find the answer, catch the thief, get on the leaderboard.
 // @author       KamiRen [2805199]
 // @license      MIT
@@ -18,7 +18,7 @@
 
   const API = 'https://mystery-hunt.yoonutz.workers.dev';
   // The installed version, as the script manager reads it from the header (the Greasy Fork version).
-  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.48';
+  const VER = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '1.0.49';
   const OWNER = 2805199;
   const KEY = 'tmh.key';
   const REFRESH = 30000;
@@ -48,6 +48,7 @@
   let caseQ = ''; // the Cases list: the search text
   let caseMenu = ''; // the open menu above the Cases list: filter, sort or rows
   const caseF = new Set(); // the selected filters of the Cases list
+  const caseG = new Set(); // the years and months of the Cases list that the player opened (or closed, while a filter is on)
 
   const store = {
     get(k, d) {
@@ -250,9 +251,10 @@
 #tmh .tmh-cl{display:grid;grid-template-columns:32px minmax(0,190px) 1fr minmax(40px,auto);align-items:center;gap:4px 12px;padding:8px 10px;border-bottom:1px solid #222;cursor:pointer}
 #tmh .tmh-cl:last-child{border-bottom:0}
 #tmh .tmh-cl.cur{background:rgba(255,255,255,.05);cursor:default}
-#tmh .tmh-cl.off{cursor:default}
+#tmh .tmh-cl.off{cursor:default;opacity:1}
+#tmh .tmh-cl.off .tmh-seg{opacity:.45}
 #tmh .tmh-cl.off[data-act]{cursor:pointer}
-#tmh .tmh-in .tmh-fbar{display:flex;gap:6px;margin-bottom:6px}
+#tmh .tmh-in .tmh-fbar{display:flex;gap:6px}
 #tmh .tmh-fbar input{box-sizing:border-box;height:34px;border-radius:5px;padding:0 10px}
 #tmh .tmh-dds{display:flex;gap:6px;min-width:0}
 #tmh .tmh-dd{width:auto}
@@ -264,7 +266,7 @@
 #tmh .tmh-dd .col+.col{border-left:1px solid rgba(128,128,128,.35)}
 #tmh .tmh-dd .grp{padding:6px 10px 4px;line-height:14px;font-weight:bold;opacity:.7}
 #tmh .tmh-dd .n{opacity:.6;margin-left:auto;padding-left:14px}
-#tmh .tmh-cnt{color:#9a9a9a;padding:2px 10px 8px}
+#tmh .tmh-cnt{color:#9a9a9a;padding:8px 10px}
 #tmh .tmh-ci{width:32px;height:32px;border-radius:50%;background:#3a3a3a;display:grid;place-items:center;font-size:13px;position:relative;cursor:zoom-in;background-size:cover;background-position:center;box-shadow:0 0 0 1px #000;color:#bbb}
 #tmh .tmh-cl.off .tmh-ci{filter:brightness(.6)}
 #tmh .tmh-ci i{position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:50%;background:#222;color:#bbb;display:grid;place-items:center;font-style:normal}
@@ -283,7 +285,14 @@
 #tmh .tmh-cn b{color:#fff}
 #tmh .tmh-cl.off .tmh-cn b{color:#999}
 #tmh .tmh-cs{font-size:11px;color:#999;margin-top:2px}
-#tmh .tmh-lst{margin:-10px;border-radius:0 0 5px 5px;overflow:hidden}
+#tmh .tmh-lst{margin:10px -10px -10px;border-radius:0 0 5px 5px;overflow:hidden}
+#tmh .tmh-cnt+.tmh-lst{margin-top:0}
+#tmh .tmh-sect{background:#222;color:#fff;font-weight:bold;line-height:14px;padding:7px 10px;border-top:1px solid #111}
+#tmh .tmh-grp{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;margin:0;border:0;border-bottom:1px solid #222;font:inherit;font-weight:bold;line-height:14px;text-align:left;cursor:pointer}
+#tmh .tmh-grp.y{background:#2f2f2f;color:#fff;padding:9px 12px}
+#tmh .tmh-grp.m{background:#2b2b2b;color:#bbb;padding:8px 12px 8px 28px}
+#tmh .tmh-grp::before{content:'';flex:none;width:5px;height:5px;border:solid #bbb;border-width:0 2px 2px 0;transform:rotate(-45deg)}
+#tmh .tmh-grp[aria-expanded=true]::before{transform:rotate(45deg)}
 #tmh .tmh-in .tmh-chs{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:1px;margin:-10px -10px 10px;background:#222;border-bottom:1px solid #222}
 #tmh .tmh-ch{display:flex;align-items:center;gap:6px;min-width:0;padding:6px 8px;border:0;border-bottom:2px solid transparent;background:#2b2b2b;color:#ddd;font:inherit;line-height:14px;text-align:left;cursor:pointer}
 #tmh .tmh-ch:disabled{color:#888;cursor:default}
@@ -298,7 +307,7 @@
 @keyframes tmh-hit{0%,40%{color:#e8c547}}
 #tmh .tmh-cl,#tmh .tmh-ci,#tmh .tmh-cn,#tmh .tmh-seg rect{transition:background-color .2s ease,box-shadow .2s ease,transform .2s ease,filter .2s ease,fill .2s ease}
 @media (hover:hover){
-#tmh .tmh-ch:not(:disabled):hover{background:#3a3a3a}
+#tmh .tmh-ch:not(:disabled):hover,#tmh .tmh-grp:hover{background:#3a3a3a}
 #tmh .tmh-cl:hover{background-color:rgba(255,255,255,.08);box-shadow:inset 3px 0 0 #e8c547}
 #tmh .tmh-cl:hover .tmh-ci{transform:scale(1.15);box-shadow:0 0 0 1px #000,0 0 10px rgba(232,197,71,.45)}
 #tmh .tmh-cl:hover .tmh-cn{transform:translateX(4px)}
@@ -468,9 +477,9 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     const a = [];
     // Developer mode: all cases are open to play (past cases without a purchase, cases that open later).
     const dev = !!(state.dev && store.get('tmh.dev', false) && state.future);
-    if (state.demo) a.push({ id: 'demo', title: state.demo.title, sub: 'Demo · free', x: state.demo });
+    if (state.demo) a.push({ id: 'demo', title: state.demo.title, sub: 'Free', x: state.demo });
     (state.past || []).forEach((p) => a.push({ id: p.id, no: p.no, title: p.title, sub: p.unlocked ? (p.unlockedAt ? 'Purchased, ' + shortDate(p.unlockedAt) : 'Purchased') : `Past · ${credits(state.unlockXanax || 3)}`, lock: !p.unlocked, open: dev, refund: dev && p.unlocked, x: p }));
-    if (state.live) a.push({ id: '', title: state.live.title, sub: state.live.status === 'open' ? 'This week · closes ' + day(state.live.closes) : 'Closed', x: state.live });
+    if (state.live) a.push({ id: '', title: state.live.title, sub: state.live.status === 'open' ? 'Closes ' + day(state.live.closes) : 'Closed', x: state.live });
     if (dev) state.future.forEach((f) => a.push({ id: f.id, no: f.no, title: f.title, sub: 'Opens ' + shortDate(f.start) + ' · developer access', fut: true, x: f }));
     else if (state.next) a.push({ id: null, pic: state.next.id, title: state.next.title, sub: 'Opens ' + shortDate(state.next.start), lock: true, soon: state.next.start });
     return a;
@@ -587,7 +596,36 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     if (!list.length) return '<div class="tmh-hist mut">No transactions yet.</div>';
     return `<div class="tmh-hist">${list.map((x) => `<div class="tmh-ev"><p>${esc(x.text)}</p><time title="${esc(when(x.at))}">${tct(x.at, true)}</time></div>`).join('')}</div>`;
   }
-  // All cases in one list (as the Missions list rows): icon, title, state, a 10-segment bar, steps solved.
+  // The Cases list in sections: this week, next week, past weeks (years, then months, collapsed at first) and the demo case.
+  // Later weeks shows only in Developer mode.
+  const SECTIONS = { week: 'This week', next: 'Next week', later: 'Later weeks', past: 'Past weeks', demo: 'Demo' };
+  const filtered = () => !!(caseF.size || caseQ.trim());
+  // A sort by date keeps the years and months. A different sort (name, rating, progress) shows its weeks in one list.
+  const byMonth = () => !!SORTS[sortBy()].months;
+  // An open month shows all its cases. "Show" limits only the lists that can be long: a filter, a search or a sort that is not by date.
+  const limited = () => filtered() || !byMonth();
+  // Years and months start collapsed. With a filter or a search they start open, because a collapsed month hides the results.
+  const groupKey = (k) => (filtered() ? [...caseF].sort().join() + '/' + caseQ.trim().toLowerCase() : '') + '|' + k;
+  const groupOpen = (k) => caseG.has(groupKey(k)) !== filtered();
+  function monthRows(sec, list, row) {
+    const years = new Map(); // in the sequence of the sort
+    list.forEach((it) => {
+      const d = new Date(startOf(it)); // the month of the start day in TCT
+      const y = d.getUTCFullYear();
+      const m = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+      if (!years.has(y)) years.set(y, new Map());
+      const months = years.get(y);
+      if (!months.has(m)) months.set(m, []);
+      months.get(m).push(it);
+    });
+    const group = (cls, name, inner) => {
+      const k = sec + ' ' + name;
+      const on = groupOpen(k);
+      return `<button type="button" class="tmh-grp ${cls}" data-act="cgroup" data-v="${k}" aria-expanded="${on}">${name}</button>${on ? inner() : ''}`;
+    };
+    return [...years].map(([y, months]) => group('y', y, () => [...months].map(([m, its]) => group('m', m, () => its.map(row).join(''))).join(''))).join('');
+  }
+  // The rows look as the Missions list rows: icon, title, state, a 10-segment bar, steps solved.
   function caseRows(items, onScreen) {
     const row = (it) => {
       const x = it.x || {};
@@ -600,13 +638,22 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       const mark = src ? (it.lock ? `<i>${ICON.lock}</i>` : '') : it.lock ? ICON.lock : ICON.now;
       return `<div class="tmh-cl${cur ? ' cur' : ''}${it.lock ? ' off' : ''}"${go ? ` data-act="play" data-v="${esc(it.id)}"` : ''}><span class="tmh-ci"${icon}>${mark}</span><div class="tmh-cn"><b>${esc(it.title)}</b><div class="tmh-cs">${esc(it.sub)}${it.refund ? ` · <a href="#" data-act="refund" data-v="${esc(it.id)}" style="white-space:nowrap" title="Developer: give the ${credits(state.unlockXanax || 3)} back, lock the case and erase your progress in it">Refund and lock</a>` : ''}</div>${avg ? `<div class="tmh-cs">${avgStar(avg)}</div>` : ''}</div><div class="tmh-seg">${segs(x.step || 0, x.total || 10)}</div>${it.lock && it.id ? `<span class="tmh-cc"><button class="go" data-act="unlock" data-v="${esc(it.id)}"${busy || (state.balance || 0) < (state.unlockXanax || 3) ? ' disabled' : ''}>Buy</button></span>` : `<span class="tmh-cc">${x.step || 0}/${x.total || 10}</span>`}</div>`;
     };
-    const all = items.filter(matches).sort(SORTS.week.by).sort(SORTS[sortBy()].by);
-    // Only a few cases at a time: fewer rows and fewer pictures to load. The case on screen shows if it agrees with the filters.
-    const rows = all.filter((it, i) => i < rowsMax() || it.id === onScreen);
-    const used = caseF.size || caseQ.trim();
-    const clear = used ? ' · <a href="#" data-act="fclear">Clear filters</a>' : '';
-    const count = used || rows.length < all.length ? `<div class="tmh-cnt">${all.length ? `${rows.length} of ${all.length} ${all.length === 1 ? 'case' : 'cases'}` : 'No cases found'}${clear}</div>` : '';
-    return `${count}<div class="tmh-lst">${rows.map(row).join('')}</div>`;
+    const all = items.filter(matches);
+    const next = items.filter((it) => caseKind(it) === 'later').sort((a, b) => startOf(a) - startOf(b))[0];
+    const secOf = (it) => (it === next ? 'next' : caseKind(it));
+    let shown = 0;
+    const list = Object.entries(SECTIONS).map(([sec, name]) => {
+      const weeks = sec === 'past' || sec === 'later';
+      const max = weeks && limited() ? rowsMax() : Infinity;
+      // Fewer rows and fewer pictures to load. The case on screen shows if it agrees with the filters.
+      const rows = all.filter((it) => secOf(it) === sec).sort(SORTS.week.by).sort(SORTS[sortBy()].by).filter((it, i) => i < max || it.id === onScreen);
+      if (!rows.length) return '';
+      shown += rows.length;
+      return `<div class="tmh-sect" role="heading" aria-level="3">${name}</div>${weeks && byMonth() ? monthRows(sec, rows, row) : rows.map(row).join('')}`;
+    }).join('');
+    const clear = filtered() ? ' · <a href="#" data-act="fclear">Clear filters</a>' : '';
+    const count = filtered() || shown < all.length ? `<div class="tmh-cnt">${all.length ? `${shown} of ${all.length} ${all.length === 1 ? 'case' : 'cases'}` : 'No cases found'}${clear}</div>` : '';
+    return `${count}<div class="tmh-lst">${list}</div>`;
   }
   // The bar above the list: search, Filter (more than one at a time), Sort and Show. The menus are Torn's own dropdowns.
   const caseKind = (it) => (it.id === 'demo' ? 'demo' : it.fut || it.id === null ? 'later' : it.id === '' ? 'week' : 'past');
@@ -634,12 +681,10 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
       none: ['No rating', (it) => !starsOf(it)],
     }],
   ];
-  const ORDER = ['week', 'next', 'demo', 'past', 'later'];
-  const rank = (it) => ORDER.indexOf(it.id === null ? 'next' : caseKind(it));
   const SORTS = {
-    week: { label: 'This week first', by: (a, b) => rank(a) - rank(b) || (caseKind(a) === 'later' ? startOf(a) - startOf(b) : startOf(b) - startOf(a)) },
-    new: { label: 'Newest first', by: (a, b) => startOf(b) - startOf(a) },
-    old: { label: 'Oldest first', by: (a, b) => startOf(a) - startOf(b) },
+    week: { label: 'This week first', months: true, by: (a, b) => (caseKind(a) === 'later' ? startOf(a) - startOf(b) : startOf(b) - startOf(a)) }, // the sort of one section
+    new: { label: 'Newest first', months: true, by: (a, b) => startOf(b) - startOf(a) },
+    old: { label: 'Oldest first', months: true, by: (a, b) => startOf(a) - startOf(b) },
     az: { label: 'A to Z', by: (a, b) => a.title.localeCompare(b.title) },
     za: { label: 'Z to A', by: (a, b) => b.title.localeCompare(a.title) },
     stars: { label: 'Best rating', by: (a, b) => starsOf(b) - starsOf(a) },
@@ -666,7 +711,7 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     const filters = () => [[0, 2], [1, 3]].map((col) => `<li class="col" role="presentation">${col.map((g) => group(FILTERS[g])).join('')}</li>`).join('');
     const sorts = () => Object.entries(SORTS).map(([k, o]) => item('csort', k, o.label, k === sortBy())).join('');
     const sizes = () => Object.entries(ROWS).map(([k, label]) => item('crows', k, label, k === rowsBy())).join('');
-    return menu('filter', 'Filter' + (caseF.size ? ` (${caseF.size})` : ''), filters, true) + menu('sort', 'Sort: ' + SORTS[sortBy()].label, sorts) + menu('rows', 'Show ' + rowsBy(), sizes, false, ' end');
+    return menu('filter', 'Filter' + (caseF.size ? ` (${caseF.size})` : ''), filters, true) + menu('sort', 'Sort: ' + SORTS[sortBy()].label, sorts) + (limited() ? menu('rows', 'Show ' + rowsBy(), sizes, false, ' end') : '');
   }
   function caseList(items, onScreen, withCredits) {
     const msg = caseMsg ? `<div style="margin-top:8px">${caseMsg}</div>` : '';
@@ -679,14 +724,15 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     if (!wrap) return;
     const items = caseItems();
     const dds = p.querySelector('.tmh-dds');
-    const at = document.activeElement && dds.contains(document.activeElement) ? document.activeElement.dataset : null;
+    const had = document.activeElement;
+    const at = had && (dds.contains(had) || wrap.contains(had)) ? had.dataset : null;
     const back = at && `[data-act="${at.act}"][data-v="${at.v}"]`;
     const y = caseScroll();
     dds.innerHTML = caseMenus(items);
     wrap.innerHTML = caseRows(items, state.case ? replay : undefined);
     if (p.classList.contains('pg')) tornLook(p);
     caseScroll(y);
-    const el = back && dds.querySelector(back);
+    const el = back && p.querySelector(back);
     if (el) el.focus({ preventScroll: true });
   }
   function closeMenu() {
@@ -865,6 +911,7 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     const qBox = document.getElementById('tmh-q');
     const qSel = qBox && document.activeElement === qBox ? [qBox.selectionStart, qBox.selectionEnd] : null;
     const menuY = caseScroll();
+    const grp = document.activeElement && document.activeElement.matches('#tmh .tmh-grp') ? document.activeElement.dataset.v : '';
     const idBox = document.getElementById('tmh-devid');
     const idKeep = idBox ? idBox.value : '';
     const idHad = idBox && document.activeElement === idBox;
@@ -886,6 +933,8 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
     devSwitch();
     homeLink();
     caseScroll(menuY);
+    const g2 = grp && p.querySelector(`.tmh-grp[data-v="${grp}"]`);
+    if (g2) g2.focus({ preventScroll: true });
     const q2 = document.getElementById('tmh-q');
     if (q2 && qSel) {
       q2.focus({ preventScroll: true });
@@ -961,6 +1010,11 @@ ${inputRow('tmh-owner', 16, 'Limited key', 'owner', 'Save')}</div>`;
         store.set(what === 'csort' ? 'tmh.sort' : 'tmh.rows', val);
         caseMenu = '';
       }
+      return drawCases();
+    }
+    if (what === 'cgroup') {
+      const k = groupKey(val);
+      caseG[caseG.has(k) ? 'delete' : 'add'](k);
       return drawCases();
     }
     if (what === 'fclear') {
